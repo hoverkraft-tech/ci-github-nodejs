@@ -1,1 +1,1 @@
-module.exports = require("@hoverkraft-tech/nodejs-reporting");
+module.exports = require("./ReportDefinition.cjs");

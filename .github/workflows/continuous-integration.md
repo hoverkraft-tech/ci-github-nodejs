@@ -2,6 +2,12 @@
 
 # GitHub Reusable Workflow: Node.js Continuous Integration
 
+<div align="center">
+  <img src="https://opengraph.githubassets.com/dd439f24a43a659779a2354d45d4908f35e39feb263e8b6bfd6009c9c69daaf5/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Node.js Continuous Integration" />
+</div>
+
+---
+
 <!-- header:end -->
 
 <!-- badges:start -->
@@ -32,7 +38,7 @@ lint.sarif. Configure test-results, test-coverage or lint-results beside the
 command when a runner needs separate files. See [native test reports](../../docs/usage/test-reports.md).
 Merge shards natively; their coverage output remains separate.
 
-Call common ci-reports.yml once after all producer jobs with
+Call common publish-ci-reports.yml once after all producer jobs with
 job-results: toJSON(needs). No report plans or artifact IDs need forwarding.
 Add a separate CI complete job using common actions/check-jobs, with direct
 needs on all required producers and reporting, and if: always().
@@ -68,7 +74,7 @@ on:
 permissions: {}
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@d580938064613e6d666f79320109f94dc98875b7 # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
     permissions:
       actions: read
       contents: read

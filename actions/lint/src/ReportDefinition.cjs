@@ -1,4 +1,3 @@
-const fs = require("node:fs");
 const path = require("node:path");
 
 /** Build the producer contract before any project check executes. */
@@ -14,7 +13,6 @@ const ReportDefinition = {
   },
 
   create({
-    kind,
     workspace,
     directory,
     runtime,
@@ -22,9 +20,6 @@ const ReportDefinition = {
     sourcePrefix,
     mapping,
     results,
-    coverage,
-    coveragePaths,
-    shards,
   }) {
     const relative = path
       .relative(workspace, directory)
@@ -45,38 +40,12 @@ const ReportDefinition = {
       throw new Error("path-mapping must be a JSON object.");
     if (outside) mappings[directory.replace(/\/$/, "")] = project;
     const reports = ReportDefinition.paths(results).map((pattern) => ({
-      kind,
+      kind: "lint",
       pattern,
     }));
-    if (kind === "test" && coverage === "true") {
-      const language = fs.existsSync(path.join(directory, "tsconfig.json"))
-        ? "TypeScript"
-        : "JavaScript";
-      const count = shards ? Number(shards) : 0;
-      if (shards && (!Number.isSafeInteger(count) || count < 2 || count > 256))
-        throw new Error("Invalid merged shard count.");
-      reports.push(
-        ...ReportDefinition.paths(coveragePaths).map((pattern) => ({
-          kind: "coverage",
-          pattern,
-          language,
-          ...(count
-            ? {
-                shards: {
-                  expected: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                  included: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                },
-              }
-            : {}),
-        })),
-      );
-    }
+
     return {
-      name: kind === "test" ? "Node.js tests" : "Node.js lint",
+      name: "Node.js lint",
       project,
       variant: { runtime },
       reports,

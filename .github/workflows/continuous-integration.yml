@@ -8,7 +8,7 @@
 # command when a runner needs separate files. See [native test reports](../../docs/usage/test-reports.md).
 # Merge shards natively; their coverage output remains separate.
 
-# Call common ci-reports.yml once after all producer jobs with
+# Call common publish-ci-reports.yml once after all producer jobs with
 # job-results: toJSON(needs). No report plans or artifact IDs need forwarding.
 # Add a separate CI complete job using common actions/check-jobs, with direct
 # needs on all required producers and reporting, and if: always().

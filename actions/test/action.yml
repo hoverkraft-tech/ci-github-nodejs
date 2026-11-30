@@ -181,14 +181,14 @@ runs:
           const { ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
           const runtime = await exec.getExecOutput('node', ['--version'], {silent: true});
           core.setOutput('definition', ReportDefinition.create({
-            kind: 'test', workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
+            workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
             runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
             mapping: process.env.PATH_MAPPING, results: process.env.RESULTS, coverage: process.env.COVERAGE,
             coveragePaths: process.env.COVERAGE_PATHS, shards: process.env.MERGE_SHARDS
           }));
     - id: prepare-reports
       if: inputs.shard == ''
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@95dfb5620ba01b459bcca619eccd0acbad871a8a # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@0dbf8c312048a8d354e1b0bab3e90627114c6faa # PR #683 (unreleased)
       with:
         operation: prepare
         definition: ${{ steps.definition.outputs.definition }}
@@ -282,7 +282,7 @@ runs:
     - id: reports
       name: Validate and retain native reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@95dfb5620ba01b459bcca619eccd0acbad871a8a # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@0dbf8c312048a8d354e1b0bab3e90627114c6faa # PR #683 (unreleased)
       with:
         operation: finalize
         recording: ${{ steps.prepare-reports.outputs.recording }}

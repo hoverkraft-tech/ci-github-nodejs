@@ -4,7 +4,7 @@
 /***/ 105:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
-module.exports = __nccwpck_require__(845);
+module.exports = __nccwpck_require__(41);
 
 
 /***/ }),
@@ -25,7 +25,7 @@ module.exports = require("node:path");
 
 /***/ }),
 
-/***/ 845:
+/***/ 41:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 const fs = __nccwpck_require__(24);
@@ -44,7 +44,6 @@ const ReportDefinition = {
   },
 
   create({
-    kind,
     workspace,
     directory,
     runtime,
@@ -75,10 +74,10 @@ const ReportDefinition = {
       throw new Error("path-mapping must be a JSON object.");
     if (outside) mappings[directory.replace(/\/$/, "")] = project;
     const reports = ReportDefinition.paths(results).map((pattern) => ({
-      kind,
+      kind: "test",
       pattern,
     }));
-    if (kind === "test" && coverage === "true") {
+    if (coverage === "true") {
       const language = fs.existsSync(path.join(directory, "tsconfig.json"))
         ? "TypeScript"
         : "JavaScript";
@@ -106,7 +105,7 @@ const ReportDefinition = {
       );
     }
     return {
-      name: kind === "test" ? "Node.js tests" : "Node.js lint",
+      name: "Node.js tests",
       project,
       variant: { runtime },
       reports,

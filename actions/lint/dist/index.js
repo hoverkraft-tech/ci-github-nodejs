@@ -4,16 +4,8 @@
 /***/ 105:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
-module.exports = __nccwpck_require__(845);
+module.exports = __nccwpck_require__(41);
 
-
-/***/ }),
-
-/***/ 24:
-/***/ ((module) => {
-
-"use strict";
-module.exports = require("node:fs");
 
 /***/ }),
 
@@ -25,10 +17,9 @@ module.exports = require("node:path");
 
 /***/ }),
 
-/***/ 845:
+/***/ 41:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
-const fs = __nccwpck_require__(24);
 const path = __nccwpck_require__(760);
 
 /** Build the producer contract before any project check executes. */
@@ -44,7 +35,6 @@ const ReportDefinition = {
   },
 
   create({
-    kind,
     workspace,
     directory,
     runtime,
@@ -52,9 +42,6 @@ const ReportDefinition = {
     sourcePrefix,
     mapping,
     results,
-    coverage,
-    coveragePaths,
-    shards,
   }) {
     const relative = path
       .relative(workspace, directory)
@@ -75,38 +62,12 @@ const ReportDefinition = {
       throw new Error("path-mapping must be a JSON object.");
     if (outside) mappings[directory.replace(/\/$/, "")] = project;
     const reports = ReportDefinition.paths(results).map((pattern) => ({
-      kind,
+      kind: "lint",
       pattern,
     }));
-    if (kind === "test" && coverage === "true") {
-      const language = fs.existsSync(path.join(directory, "tsconfig.json"))
-        ? "TypeScript"
-        : "JavaScript";
-      const count = shards ? Number(shards) : 0;
-      if (shards && (!Number.isSafeInteger(count) || count < 2 || count > 256))
-        throw new Error("Invalid merged shard count.");
-      reports.push(
-        ...ReportDefinition.paths(coveragePaths).map((pattern) => ({
-          kind: "coverage",
-          pattern,
-          language,
-          ...(count
-            ? {
-                shards: {
-                  expected: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                  included: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                },
-              }
-            : {}),
-        })),
-      );
-    }
+
     return {
-      name: kind === "test" ? "Node.js tests" : "Node.js lint",
+      name: "Node.js lint",
       project,
       variant: { runtime },
       reports,
