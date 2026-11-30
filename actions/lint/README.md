@@ -32,7 +32,7 @@ Producer jobs require actions: read and contents: read, with source checked out 
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/lint@fad361333873e1a2c66b90a4ded5d8b6b7c4f23d # feat/native-github-coverage
+- uses: hoverkraft-tech/ci-github-nodejs/actions/lint@c1103859a3e760969aad47921da2174d19b68c92 # feat/native-github-coverage
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.
