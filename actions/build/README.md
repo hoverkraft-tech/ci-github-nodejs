@@ -35,7 +35,7 @@ Action to build Node.js projects with support for custom commands, environment v
 ## Usage
 
 ````yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/build@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
+- uses: hoverkraft-tech/ci-github-nodejs/actions/build@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.
