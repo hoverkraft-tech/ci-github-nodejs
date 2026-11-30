@@ -5,7 +5,7 @@ description: |
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
   Missing or malformed reports fail even after a successful command. Available
-  diagnostics are retained after failures. Call common ci-reports once after all checks.
+  diagnostics are retained after failures. Call common publish-ci-reports once after all checks.
   Producer jobs require actions: read and contents: read, with source checked out and Git available (including in CI containers).
   CI_TEST_COVERAGE indicates whether to instrument tests. By default, results.json
   supplies both test results and coverage using native Vitest or Jest JSON. Set
@@ -39,7 +39,8 @@ inputs:
     required: false
     default: "test:ci"
   coverage:
-    description: Collect and require coverage. The project command must honor CI_TEST_COVERAGE when selecting instrumentation.
+    description: Collect and require coverage. The project command must honor
+      CI_TEST_COVERAGE when selecting instrumentation.
     default: "true"
   arguments:
     description: |
@@ -74,16 +75,25 @@ inputs:
     required: false
     default: ""
   source-sha:
-    description: Source commit tested by a prebuilt container; must equal the checked-out revision.
+    description: Source commit tested by a prebuilt container; must equal the
+      checked-out revision.
     default: ""
   source-prefix:
-    description: Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.
+    description: Repository-relative directory represented by a prebuilt
+      working-directory. Required with source-sha outside GITHUB_WORKSPACE; use
+      a dot for the repository root.
     default: ""
   test-results:
-    description: Required native test report paths relative to CI_REPORTS_DIR, one per line. A combined JSON report can also supply coverage.
+    description:
+      Required native test report paths relative to CI_REPORTS_DIR, one
+      per line. A combined JSON report can also supply coverage.
     default: results.json
   test-coverage:
-    description: Required native coverage paths relative to CI_REPORTS_DIR when coverage is enabled, one per line. Defaults to test-results for combined JSON, or coverage/lcov.info when merging Vitest shards. Vitest shard merging emits coverage separately; enable lcovonly when CI_TEST_MERGE is true.
+    description: Required native coverage paths relative to CI_REPORTS_DIR when
+      coverage is enabled, one per line. Defaults to test-results for combined
+      JSON, or coverage/lcov.info when merging Vitest shards. Vitest shard
+      merging emits coverage separately; enable lcovonly when CI_TEST_MERGE is
+      true.
     default: ""
 
 outputs:
@@ -91,7 +101,8 @@ outputs:
     description: Native report bundle, including available diagnostics after failures.
     value: ${{ steps.reports.outputs.artifact-id }}
   shard-artifact-id:
-    description: Blob and manifest artifact ID for an executing shard, including failed tests with a blob.
+    description: Blob and manifest artifact ID for an executing shard, including
+      failed tests with a blob.
     value: ${{ steps.upload-shard.outputs.artifact-id }}
 
 runs:
@@ -111,7 +122,9 @@ runs:
         NODE_ACTION_PATH: ${{ github.action_path }}
         WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
         COVERAGE_DESTINATION: ${{ inputs.coverage }}
-        TEST_COMMIT: ${{ inputs.source-sha || github.event.pull_request.head.sha || github.sha }}
+        TEST_COMMIT:
+          ${{ inputs.source-sha || github.event.pull_request.head.sha ||
+          github.sha }}
         TEST_ARGUMENTS: ${{ inputs.arguments }}
         TEST_SHARD: ${{ inputs.shard }}
         SHARD_GROUP: ${{ inputs.shard-group }}
@@ -174,7 +187,9 @@ runs:
         PATH_MAPPING: ${{ inputs.path-mapping }}
         RESULTS: ${{ inputs.test-results }}
         COVERAGE: ${{ inputs.coverage }}
-        COVERAGE_PATHS: ${{ inputs.test-coverage || (inputs.merge-shards != '' && 'coverage/lcov.info' || inputs.test-results) }}
+        COVERAGE_PATHS:
+          ${{ inputs.test-coverage || (inputs.merge-shards != '' &&
+          'coverage/lcov.info' || inputs.test-results) }}
         MERGE_SHARDS: ${{ inputs.merge-shards }}
       with:
         script: |
@@ -188,10 +203,15 @@ runs:
           }));
     - id: prepare-reports
       if: inputs.shard == ''
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@2d27a658505a68fba050c44cb6a6d4d08a45e8f2 # PR #683 (unreleased)
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
-        operation: prepare
-        definition: ${{ steps.definition.outputs.definition }}
+        script: |
+          const fs = require('node:fs');
+          const path = require('node:path');
+          core.setOutput('report-directory', fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'ci-reports-')));
+          core.setOutput('definition', process.env.REPORT_DEFINITION);
+      env:
+        REPORT_DEFINITION: ${{ steps.definition.outputs.definition }}
 
     - id: validate-shards
       if: inputs.merge-shards != ''
@@ -210,13 +230,16 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         NODE_ACTION_PATH: ${{ github.action_path }}
-        RUN_TEST_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.run-script-command || steps.setup-node.outputs.run-script-command }}
+        RUN_TEST_COMMAND: ${{ inputs.container == 'true' &&
+          steps.get-package-manager.outputs.run-script-command ||
+          steps.setup-node.outputs.run-script-command }}
         WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
         TEST_COMMAND: ${{ inputs.command }}
         TEST_ARGUMENTS: ${{ steps.prepare-test.outputs.arguments }}
         TEST_SHARD: ${{ inputs.shard }}
         SHARDS_FAILED: ${{ steps.validate-shards.outputs.failed }}
-        CI_REPORTS_DIR: ${{ steps.prepare-reports.outputs.report-directory || steps.prepare-test.outputs.directory }}
+        CI_REPORTS_DIR: ${{ steps.prepare-reports.outputs.report-directory ||
+          steps.prepare-test.outputs.directory }}
         CI_TEST_COVERAGE: ${{ inputs.coverage }}
         CI_TEST_MERGE: ${{ inputs.merge-shards != '' && 'true' || 'false' }}
       with:
@@ -280,12 +303,12 @@ runs:
         if-no-files-found: error
         retention-days: 7
     - id: reports
-      name: Validate and retain native reports
+      name: Prepare and retain reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@2d27a658505a68fba050c44cb6a6d4d08a45e8f2 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@2654703ceb0e0e04f240e8582f4b810bd1738f8d # PR #683 (unreleased)
       with:
-        operation: finalize
-        recording: ${{ steps.prepare-reports.outputs.recording }}
+        definition: ${{ steps.prepare-reports.outputs.definition }}
+        directory: ${{ steps.prepare-reports.outputs.report-directory }}
         outcome: ${{ steps.run-test.outcome }}
 
     - name: Clean shard workspace

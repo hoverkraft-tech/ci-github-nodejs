@@ -5,7 +5,7 @@ description: |
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
   Missing or malformed reports fail even after a successful command. Available
-  diagnostics are retained after failures. Call common ci-reports once after all checks.
+  diagnostics are retained after failures. Call common publish-ci-reports once after all checks.
   Producer jobs require actions: read and contents: read, with source checked out and Git available (including in CI containers).
 author: hoverkraft
 branding:
@@ -40,10 +40,13 @@ inputs:
     required: false
     default: ""
   source-sha:
-    description: Source commit tested by a prebuilt container; must equal the checked-out revision.
+    description: Source commit tested by a prebuilt container; must equal the
+      checked-out revision.
     default: ""
   source-prefix:
-    description: Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.
+    description: Repository-relative directory represented by a prebuilt
+      working-directory. Required with source-sha outside GITHUB_WORKSPACE; use
+      a dot for the repository root.
     default: ""
   lint-results:
     description: Required native report paths relative to CI_REPORTS_DIR, one per line.
@@ -93,17 +96,24 @@ runs:
             mapping: process.env.PATH_MAPPING, results: process.env.RESULTS
           }));
     - id: prepare-reports
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@2d27a658505a68fba050c44cb6a6d4d08a45e8f2 # PR #683 (unreleased)
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
-        operation: prepare
-        definition: ${{ steps.definition.outputs.definition }}
+        script: |
+          const fs = require('node:fs');
+          const path = require('node:path');
+          core.setOutput('report-directory', fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'ci-reports-')));
+          core.setOutput('definition', process.env.REPORT_DEFINITION);
+      env:
+        REPORT_DEFINITION: ${{ steps.definition.outputs.definition }}
     # jscpd:ignore-end
 
     - id: run-lint
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       # jscpd:ignore-start
       env:
-        RUN_LINT_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.run-script-command || steps.setup-node.outputs.run-script-command }}
+        RUN_LINT_COMMAND: ${{ inputs.container == 'true' &&
+          steps.get-package-manager.outputs.run-script-command ||
+          steps.setup-node.outputs.run-script-command }}
         WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
         LINT_COMMAND: ${{ inputs.command }}
         CI_REPORTS_DIR: ${{ steps.prepare-reports.outputs.report-directory }}
@@ -135,12 +145,12 @@ runs:
             core.setFailed(`Linting error: ${error.message}`);
           }
     - id: reports
-      name: Validate and retain native reports
+      name: Prepare and retain reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@2d27a658505a68fba050c44cb6a6d4d08a45e8f2 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@2654703ceb0e0e04f240e8582f4b810bd1738f8d # PR #683 (unreleased)
       with:
-        operation: finalize
-        recording: ${{ steps.prepare-reports.outputs.recording }}
+        definition: ${{ steps.prepare-reports.outputs.definition }}
+        directory: ${{ steps.prepare-reports.outputs.report-directory }}
         outcome: ${{ steps.run-lint.outcome }}
 outputs:
   report-artifact-id:

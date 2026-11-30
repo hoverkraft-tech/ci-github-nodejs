@@ -26,7 +26,7 @@ jobs:
         working-directory: actions/test
         run: npm run check:dist
       - name: Assert - Verify the isolated action contracts
-        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@2d27a658505a68fba050c44cb6a6d4d08a45e8f2 # PR #683 (unreleased)
+        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@2654703ceb0e0e04f240e8582f4b810bd1738f8d # PR #683 (unreleased)
         with:
           working-directory: actions/test
       - name: Arrange - Create a dependency-free native test project
@@ -70,10 +70,10 @@ jobs:
           script: |
             const assert = require('node:assert/strict');
             const fs = require('node:fs');
-            const result = JSON.parse(fs.readFileSync('downloaded-reports/result.json', 'utf8'));
+            const result = JSON.parse(fs.readFileSync('downloaded-reports/report.json', 'utf8'));
             assert.equal(result.outcome, 'success');
             assert.deepEqual(result.errors, []);
-            assert.equal(result.assets.filter(item => item.selector.kind === 'test').length, 1);
-            assert.equal(result.assets.filter(item => item.selector.kind === 'coverage').length, 1);
-            assert.match(fs.readFileSync('downloaded-reports/reports/junit.xml', 'utf8'), /<testcase/);
-            assert.match(fs.readFileSync('downloaded-reports/reports/lcov.info', 'utf8'), /SF:/);
+            assert.equal(result.reports.filter(item => item.kind === 'test').length, 1);
+            assert.equal(result.reports.filter(item => item.kind === 'coverage').length, 1);
+            assert.match(fs.readFileSync('downloaded-reports/native/1-junit.xml', 'utf8'), /<testcase/);
+            assert.match(fs.readFileSync('downloaded-reports/native/2-lcov.info', 'utf8'), /SF:/);
