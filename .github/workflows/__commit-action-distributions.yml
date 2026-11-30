@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   distributions:
-    uses: hoverkraft-tech/ci-github-common/.github/workflows/action-distributions.yml@2654703ceb0e0e04f240e8582f4b810bd1738f8d # PR #683 (unreleased)
+    uses: hoverkraft-tech/ci-github-common/.github/workflows/action-distributions.yml@ae467050dbd6e92f8072b2dc9e898bc78d093e7d # PR #683 (unreleased)
     permissions:
       actions: read
       contents: read
