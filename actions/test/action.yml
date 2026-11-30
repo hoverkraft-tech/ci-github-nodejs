@@ -188,7 +188,7 @@ runs:
           }));
     - id: prepare-reports
       if: inputs.shard == ''
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@dc29a8bc52f1e7e5b17c9d891a90cde2bfcd7f45 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@95dfb5620ba01b459bcca619eccd0acbad871a8a # PR #683 (unreleased)
       with:
         operation: prepare
         definition: ${{ steps.definition.outputs.definition }}
@@ -282,7 +282,7 @@ runs:
     - id: reports
       name: Validate and retain native reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@dc29a8bc52f1e7e5b17c9d891a90cde2bfcd7f45 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@95dfb5620ba01b459bcca619eccd0acbad871a8a # PR #683 (unreleased)
       with:
         operation: finalize
         recording: ${{ steps.prepare-reports.outputs.recording }}

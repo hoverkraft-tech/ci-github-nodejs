@@ -26,7 +26,7 @@ jobs:
         working-directory: actions/test
         run: npm run check:dist
       - name: Assert - Verify the isolated action contracts
-        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@dc29a8bc52f1e7e5b17c9d891a90cde2bfcd7f45 # PR #683 (unreleased)
+        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@95dfb5620ba01b459bcca619eccd0acbad871a8a # PR #683 (unreleased)
         with:
           working-directory: actions/test
       - name: Arrange - Create a dependency-free native test project
