@@ -53,7 +53,7 @@ const ReportDefinition = {
         ? "TypeScript"
         : "JavaScript";
       const count = shards ? Number(shards) : 0;
-      if (count && (!Number.isSafeInteger(count) || count < 2 || count > 256))
+      if (shards && (!Number.isSafeInteger(count) || count < 2 || count > 256))
         throw new Error("Invalid merged shard count.");
       reports.push(
         ...ReportDefinition.paths(coveragePaths).map((pattern) => ({

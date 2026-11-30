@@ -85,7 +85,7 @@ runs:
         RESULTS: ${{ inputs.lint-results }}
       with:
         script: |
-          const { ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/../reporting/ReportDefinition.cjs');
+          const { ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
           const runtime = await exec.getExecOutput('node', ['--version'], {silent: true});
           core.setOutput('definition', ReportDefinition.create({
             kind: 'lint', workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
@@ -94,7 +94,7 @@ runs:
             coveragePaths: process.env.COVERAGE_PATHS, shards: process.env.MERGE_SHARDS
           }));
     - id: prepare-reports
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@a34ef0cefdef3b1e68a61cea52aae223f06f35e7 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@dc29a8bc52f1e7e5b17c9d891a90cde2bfcd7f45 # PR #683 (unreleased)
       with:
         operation: prepare
         definition: ${{ steps.definition.outputs.definition }}
@@ -138,7 +138,7 @@ runs:
     - id: reports
       name: Validate and retain native reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@a34ef0cefdef3b1e68a61cea52aae223f06f35e7 # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/record-ci-reports@dc29a8bc52f1e7e5b17c9d891a90cde2bfcd7f45 # PR #683 (unreleased)
       with:
         operation: finalize
         recording: ${{ steps.prepare-reports.outputs.recording }}
