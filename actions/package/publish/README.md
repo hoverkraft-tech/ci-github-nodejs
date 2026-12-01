@@ -3,7 +3,7 @@
 # ![Icon](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGNsYXNzPSJmZWF0aGVyIGZlYXRoZXItdXBsb2FkLWNsb3VkIiBjb2xvcj0iYmx1ZSI+PHBvbHlsaW5lIHBvaW50cz0iMTYgMTYgMTIgMTIgOCAxNiI+PC9wb2x5bGluZT48bGluZSB4MT0iMTIiIHkxPSIxMiIgeDI9IjEyIiB5Mj0iMjEiPjwvbGluZT48cGF0aCBkPSJNMjAuMzkgMTguMzlBNSA1IDAgMCAwIDE4IDloLTEuMjZBOCA4IDAgMSAwIDMgMTYuMyI+PC9wYXRoPjxwb2x5bGluZSBwb2ludHM9IjE2IDE2IDEyIDEyIDggMTYiPjwvcG9seWxpbmU+PC9zdmc+) GitHub Action: Publish
 
 <div align="center">
-  <img src="https://opengraph.githubassets.com/f86f31978df7be794acaa15f706c9262251de152735c1be87055a4436cc1083e/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Publish" />
+  <img src="https://opengraph.githubassets.com/dd439f24a43a659779a2354d45d4908f35e39feb263e8b6bfd6009c9c69daaf5/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Publish" />
 </div>
 
 ---
@@ -25,7 +25,7 @@ Publish an existing Node.js package tarball to an npm-compatible registry
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
+- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
   with:
     # Expected package name, paired with version to reject an unintended release tarball before publication.
     name: ""
@@ -113,7 +113,7 @@ For npm token authentication, use an npm publishing token stored in a repository
 For GitHub Packages, use a scoped package name, set the registry URL, and grant the job `packages: write`:
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
+- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
   with:
     package-tarball-artifact-id: ${{ needs.package.outputs.package-tarball-artifact-id }}
     registry-url: https://npm.pkg.github.com
@@ -129,7 +129,7 @@ The `github-token` input only authenticates artifact downloads; it is not an npm
 A dry run downloads the same tarball and executes `npm publish --dry-run` without publishing:
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
+- uses: hoverkraft-tech/ci-github-nodejs/actions/package/publish@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
   with:
     package-tarball-artifact-id: ${{ needs.package.outputs.package-tarball-artifact-id }}
     dry-run: "true"
