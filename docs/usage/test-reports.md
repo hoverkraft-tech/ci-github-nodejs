@@ -76,10 +76,10 @@ number of native files.
 
 ## Overall CI status
 
-Call `ci-reports` once after all producers. It validates evidence and publication;
+Call `publish-ci-reports.yml` once after all producers. It validates evidence and publication;
 it can succeed while displaying failed tests. Add one required `CI complete` job
 with `if: always()`, direct `needs` on every required producer and `reports`, and
-`ci-github-common/actions/check-jobs` with `job-results: toJSON(needs)`.
+`ci-github-common/.github/workflows/check-jobs.yml` with `job-results: toJSON(needs)`.
 Unexpected skipped jobs fail the gate. Allow only intentionally conditional job
 IDs through `allow-skipped`. See the
-[common CI gate contract](https://github.com/hoverkraft-tech/ci-github-common/blob/85351002dc2303c4a70233197edcadb20b1cb90e/docs/usage/ci-reports.md#required-ci-verdict).
+[common CI gate contract](https://github.com/hoverkraft-tech/ci-github-common/blob/cb86863a77462f8837b38ad542b49ab36a825a85/docs/usage/ci-reports.md#consumer-workflow).

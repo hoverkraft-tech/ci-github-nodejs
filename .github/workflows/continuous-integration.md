@@ -40,7 +40,7 @@ Merge shards natively; their coverage output remains separate.
 
 Call common publish-ci-reports.yml once after all producer jobs with
 job-results: toJSON(needs). No report plans or artifact IDs need forwarding.
-Add a separate CI complete job using common actions/check-jobs, with direct
+Add a separate CI complete job using common check-jobs.yml, with direct
 needs on all required producers and reporting, and if: always().
 Producer calls require actions: read and contents: read. The reporting caller
 grants actions: read, contents: read, pull-requests: write, code-quality: write,
@@ -74,7 +74,7 @@ on:
 permissions: {}
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@191d7230d57982bfc11d57f68b005f386a6d7fbf # 3.1.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
     permissions:
       actions: read
       contents: read
