@@ -32,10 +32,9 @@ Workflow to run Node.js checks, builds and package validation.
 
 Report artifacts
 
-Commands write their declared native outputs into CI_REPORTS_DIR.
-Test results and coverage default to the same native results.json; lint defaults to
-lint.sarif. Configure test-results, test-coverage or lint-results beside the
-command when a runner needs separate files. See [native test reports](../../docs/usage/test-reports.md).
+Commands write supported native outputs into CI_REPORTS_DIR.
+The language actions discover report files automatically. Callers configure
+commands, not filenames. See [native test reports](../../docs/usage/test-reports.md).
 The lint and test actions validate these outputs and upload report artifacts.
 Test actions merge shards natively; their coverage output remains separate.
 Producer calls require actions: read and contents: read.
@@ -68,7 +67,7 @@ on:
 permissions: {}
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
     permissions:
       actions: read
       contents: read
@@ -158,7 +157,7 @@ jobs:
       # Default: `true`
       checks: true
 
-      # Lint options: command (default lint:ci) and lint-results (default lint.sarif). Commands write native results under CI_REPORTS_DIR. Empty disables lint.
+      # Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.
       # Default: `true`
       lint: "true"
 
@@ -188,7 +187,7 @@ jobs:
       # Default: `true`
       dependency-review: true
 
-      # Test options: command (default test:ci), arguments, coverage (boolean, default true), test-results (default results.json), test-coverage (defaults to test-results, or coverage/lcov.info for Vitest shard merging), shards and merge-command. Paths are relative to CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
+      # Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
       # Default: `true`
       test: "true"
 
@@ -290,7 +289,7 @@ jobs:
 |                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
 |                         | Example: `{"tests":"my-cli --help"}`                                                                                                                                                                                                                                                                                                                                                                |              |             |                     |
 | **`checks`**            | Optional flag to enable check steps.                                                                                                                                                                                                                                                                                                                                                                | **false**    | **boolean** | `true`              |
-| **`lint`**              | Lint options: command (default lint:ci) and lint-results (default lint.sarif). Commands write native results under CI_REPORTS_DIR. Empty disables lint.                                                                                                                                                                                                                                             | **false**    | **string**  | `true`              |
+| **`lint`**              | Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.                                                                                                                                                                                                                                                                   | **false**    | **string**  | `true`              |
 | **`code-ql`**           | CodeQL analysis language, or a JSON object with `languages` and optional `config-file`.                                                                                                                                                                                                                                                                                                             | **false**    | **string**  | `typescript`        |
 |                         | Set to an empty string to disable CodeQL.                                                                                                                                                                                                                                                                                                                                                           |              |             |                     |
 |                         | In JSON form, `languages` must be a nonempty string and `config-file` must be a string.                                                                                                                                                                                                                                                                                                             |              |             |                     |
@@ -304,7 +303,7 @@ jobs:
 | **`dependency-review`** | Enable dependency review scan.                                                                                                                                                                                                                                                                                                                                                                      | **false**    | **boolean** | `true`              |
 |                         | Works with public repositories and private repositories with a GitHub Advanced Security license.                                                                                                                                                                                                                                                                                                    |              |             |                     |
 |                         | See <https://github.com/actions/dependency-review-action>.                                                                                                                                                                                                                                                                                                                                          |              |             |                     |
-| **`test`**              | Test options: command (default test:ci), arguments, coverage (boolean, default true), test-results (default results.json), test-coverage (defaults to test-results, or coverage/lcov.info for Vitest shard merging), shards and merge-command. Paths are relative to CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.                           | **false**    | **string**  | `true`              |
+| **`test`**              | Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.                                                                                                                            | **false**    | **string**  | `true`              |
 | **`working-directory`** | Working directory where dependencies and application commands run.                                                                                                                                                                                                                                                                                                                                  | **false**    | **string**  | `.`                 |
 |                         | Relative paths resolve against the workspace of each application job.                                                                                                                                                                                                                                                                                                                               |              |             |                     |
 |                         | Directory existence and non-container workspace boundaries are validated in those jobs.                                                                                                                                                                                                                                                                                                             |              |             |                     |
@@ -444,7 +443,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -510,7 +509,7 @@ jobs:
   # Run CI checks inside the Docker container
   continuous-integration:
     needs: build-image
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -534,7 +533,7 @@ on:
     branches: [main]
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -562,7 +561,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write

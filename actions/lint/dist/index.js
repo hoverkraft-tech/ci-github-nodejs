@@ -24,14 +24,7 @@ const path = __nccwpck_require__(760);
 
 /** Build the producer contract before any project check executes. */
 const ReportDefinition = {
-  create({
-    workspace,
-    directory,
-    runtime,
-    sourceSha,
-    sourcePrefix,
-    mapping,
-  }) {
+  create({ workspace, directory, runtime, sourceSha, sourcePrefix, mapping }) {
     const relative = path
       .relative(workspace, directory)
       .split(path.sep)

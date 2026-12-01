@@ -38,7 +38,7 @@ Producer jobs require actions: read and contents: read, with source checked out 
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/lint@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+- uses: hoverkraft-tech/ci-github-nodejs/actions/lint@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.
@@ -57,7 +57,7 @@ Producer jobs require actions: read and contents: read, with source checked out 
     # Default: `false`
     container: "false"
 
-    # npm/pnpm/Yarn script to run. Generate the declared native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif".
+    # npm/pnpm/Yarn script to run. Generate the supported native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif".
     # Default: `lint:ci`
     command: lint:ci
 
@@ -69,10 +69,6 @@ Producer jobs require actions: read and contents: read, with source checked out 
 
     # Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.
     source-prefix: ""
-
-    # Required native report paths relative to CI_REPORTS_DIR, one per line.
-    # Default: `lint.sarif`
-    lint-results: lint.sarif
 ```
 
 <!-- usage:end -->
@@ -80,19 +76,18 @@ Producer jobs require actions: read and contents: read, with source checked out 
 
 ## Inputs
 
-| **Input**               | **Description**                                                                                                                                                                   | **Required** | **Default**  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------ |
-| **`ignore-scripts`**    | Disable project and dependency lifecycle scripts during installation.                                                                                                             | **false**    | `true`       |
-|                         | Set false to allow installation hooks, subject to the package manager's script approval settings.                                                                                 |              |              |
-|                         | Explicit commands are unaffected. Does not apply in container mode, which skips installation.                                                                                     |              |              |
-| **`working-directory`** | Working directory where lint commands are executed.                                                                                                                               | **false**    | `.`          |
-|                         | Can be absolute or relative to the repository root.                                                                                                                               |              |              |
-| **`container`**         | Whether running in container mode (skips checkout and node setup)                                                                                                                 | **false**    | `false`      |
-| **`command`**           | npm/pnpm/Yarn script to run. Generate the declared native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif". | **false**    | `lint:ci`    |
-| **`path-mapping`**      | Optional JSON object mapping native report source path prefixes to repository-relative directories.                                                                               | **false**    | -            |
-| **`source-sha`**        | Source commit tested by a prebuilt container; must equal the checked-out revision.                                                                                                | **false**    | -            |
-| **`source-prefix`**     | Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.                  | **false**    | -            |
-| **`lint-results`**      | Required native report paths relative to CI_REPORTS_DIR, one per line.                                                                                                            | **false**    | `lint.sarif` |
+| **Input**               | **Description**                                                                                                                                                                    | **Required** | **Default** |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
+| **`ignore-scripts`**    | Disable project and dependency lifecycle scripts during installation.                                                                                                              | **false**    | `true`      |
+|                         | Set false to allow installation hooks, subject to the package manager's script approval settings.                                                                                  |              |             |
+|                         | Explicit commands are unaffected. Does not apply in container mode, which skips installation.                                                                                      |              |             |
+| **`working-directory`** | Working directory where lint commands are executed.                                                                                                                                | **false**    | `.`         |
+|                         | Can be absolute or relative to the repository root.                                                                                                                                |              |             |
+| **`container`**         | Whether running in container mode (skips checkout and node setup)                                                                                                                  | **false**    | `false`     |
+| **`command`**           | npm/pnpm/Yarn script to run. Generate the supported native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif". | **false**    | `lint:ci`   |
+| **`path-mapping`**      | Optional JSON object mapping native report source path prefixes to repository-relative directories.                                                                                | **false**    | -           |
+| **`source-sha`**        | Source commit tested by a prebuilt container; must equal the checked-out revision.                                                                                                 | **false**    | -           |
+| **`source-prefix`**     | Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.                   | **false**    | -           |
 
 <!-- inputs:end -->
 <!-- secrets:start -->
