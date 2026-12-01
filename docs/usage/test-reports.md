@@ -4,7 +4,7 @@ The test action provides a fresh `CI_REPORTS_DIR` and sets `CI_TEST_COVERAGE`.
 Write reports during that invocation. By default, native Vitest or Jest
 `results.json` supplies both detailed test outcomes and coverage. Missing
 requested coverage fails validation; tests remain available for diagnosis.
-The final common `ci-reports` workflow publishes the collected results once.
+The caller's `publish-ci-reports.yml` workflow publishes the collected artifacts once.
 
 ## Vitest
 
@@ -74,12 +74,9 @@ its `test` JSON object. Coverage can be disabled without removing detailed test
 results. Test and coverage publication destinations remain independent of the
 number of native files.
 
-## Overall CI status
+## Report publication
 
-Call `publish-ci-reports.yml` once after all producers. It validates evidence and publication;
-it can succeed while displaying failed tests. Add one required `CI complete` job
-with `if: always()`, direct `needs` on every required producer and `reports`, and
-`ci-github-common/.github/workflows/check-jobs.yml` with `job-results: toJSON(needs)`.
-Unexpected skipped jobs fail the gate. Allow only intentionally conditional job
-IDs through `allow-skipped`. See the
-[common CI gate contract](https://github.com/hoverkraft-tech/ci-github-common/blob/cb86863a77462f8837b38ad542b49ab36a825a85/docs/usage/ci-reports.md#consumer-workflow).
+Configure publication destinations and credentials on the outer
+`publish-ci-reports.yml` call. Follow the
+[common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/44d42ca06b9f722d8ab79af4f588f30ad1e16bc5/docs/usage/ci-reports.md#consumer-workflow)
+for the caller workflow, permissions and separate completion gate.

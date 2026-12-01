@@ -30,24 +30,18 @@
 
 Workflow to run Node.js checks, builds and package validation.
 
-One CI reporting boundary
+Report artifacts
 
 Commands write their declared native outputs into CI_REPORTS_DIR.
 Test results and coverage default to the same native results.json; lint defaults to
 lint.sarif. Configure test-results, test-coverage or lint-results beside the
 command when a runner needs separate files. See [native test reports](../../docs/usage/test-reports.md).
-Merge shards natively; their coverage output remains separate.
+The lint and test actions validate these outputs and upload report artifacts.
+Test actions merge shards natively; their coverage output remains separate.
+Producer calls require actions: read and contents: read.
 
-Call common publish-ci-reports.yml once after all producer jobs with
-job-results: toJSON(needs). No report plans or artifact IDs need forwarding.
-Add a separate CI complete job using common check-jobs.yml, with direct
-needs on all required producers and reporting, and if: always().
-Producer calls require actions: read and contents: read. The reporting caller
-grants actions: read, contents: read, pull-requests: write, code-quality: write,
-id-token: write and security-events: write; its internal jobs narrow these.
-Lint and tests default to annotations. Coverage defaults to GitHub when
-available, then a PR comment or summary. Select destinations once using
-lint-reporters, test-results-reporters and test-coverage-reporters.
+The caller publishes those artifacts once with `publish-ci-reports.yml`.
+See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/44d42ca06b9f722d8ab79af4f588f30ad1e16bc5/docs/usage/ci-reports.md#consumer-workflow).
 
 Prebuilt CI containers must include Git. They require a checkout for source verification and
 test.source-sha plus test.source-prefix identifying the tested source.
