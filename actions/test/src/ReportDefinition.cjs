@@ -3,16 +3,6 @@ const path = require("node:path");
 
 /** Build the producer contract before any project check executes. */
 const ReportDefinition = {
-  paths(value) {
-    const paths = value
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-    if (!paths.length)
-      throw new Error("Required report paths must not be empty.");
-    return paths;
-  },
-
   create({
     workspace,
     directory,
@@ -20,9 +10,7 @@ const ReportDefinition = {
     sourceSha,
     sourcePrefix,
     mapping,
-    results,
     coverage,
-    coveragePaths,
     shards,
   }) {
     const relative = path
@@ -43,10 +31,7 @@ const ReportDefinition = {
     if (!mappings || typeof mappings !== "object" || Array.isArray(mappings))
       throw new Error("path-mapping must be a JSON object.");
     if (outside) mappings[directory.replace(/\/$/, "")] = project;
-    const reports = ReportDefinition.paths(results).map((pattern) => ({
-      kind: "test",
-      pattern,
-    }));
+    const reports = [{ kind: "test" }];
     if (coverage === "true") {
       const language = fs.existsSync(path.join(directory, "tsconfig.json"))
         ? "TypeScript"
@@ -54,25 +39,22 @@ const ReportDefinition = {
       const count = shards ? Number(shards) : 0;
       if (shards && (!Number.isSafeInteger(count) || count < 2 || count > 256))
         throw new Error("Invalid merged shard count.");
-      reports.push(
-        ...ReportDefinition.paths(coveragePaths).map((pattern) => ({
-          kind: "coverage",
-          pattern,
-          language,
-          ...(count
-            ? {
-                shards: {
-                  expected: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                  included: Array.from({ length: count }, (_, index) =>
-                    String(index + 1),
-                  ),
-                },
-              }
-            : {}),
-        })),
-      );
+      reports.push({
+        kind: "coverage",
+        language,
+        ...(count
+          ? {
+              shards: {
+                expected: Array.from({ length: count }, (_, index) =>
+                  String(index + 1),
+                ),
+                included: Array.from({ length: count }, (_, index) =>
+                  String(index + 1),
+                ),
+              },
+            }
+          : {}),
+      });
     }
     return {
       name: "Node.js tests",

@@ -132,7 +132,7 @@ jobs:
       lint: ""
       code-ql: ""
       dependency-review: false
-      test: '{"coverage":false,"test-results":"junit.xml"}'
+      test: '{"coverage":false}'
 
   act-with-checks-disabled:
     name: Act - Disable all application checks without starting a container

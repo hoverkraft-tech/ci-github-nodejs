@@ -50,7 +50,7 @@ jobs:
               process.exit(process.env.EXPECT_FAILURE === 'true' ? 1 : 0);
             `);
             await exec.exec('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: 'lint-fixture' });
-      - name: Act - Run lint with report configuration
+      - name: Act - Discover native lint reports
         id: lint
         uses: $/actions/lint
         env:
@@ -58,7 +58,6 @@ jobs:
           EXPECT_FAILURE: "false"
         with:
           working-directory: lint-fixture
-          lint-results: eslint-report.json
       - name: Assert - Verify the action outcome
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:

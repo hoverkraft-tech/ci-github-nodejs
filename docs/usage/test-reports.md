@@ -1,8 +1,9 @@
 # Native test reports
 
 The test action provides a fresh `CI_REPORTS_DIR` and sets `CI_TEST_COVERAGE`.
-Write reports during that invocation. By default, native Vitest or Jest
-`results.json` supplies both detailed test outcomes and coverage. Missing
+Write supported native reports during that invocation. The action discovers
+them automatically, including files in subdirectories. Native Vitest or Jest
+JSON can supply both detailed test outcomes and coverage. Missing
 requested coverage fails validation; tests remain available for diagnosis.
 The caller's `publish-ci-reports.yml` workflow publishes the collected artifacts once.
 
@@ -53,7 +54,7 @@ coverage: {
 }
 ```
 
-Merged test results default to `results.json` and coverage to `coverage/lcov.info`.
+Merged test results and coverage are discovered independently.
 Keep reporter-specific `outputFile.json` configuration, since the action adds
 `outputFile.blob` for shards. Defer coverage thresholds during shard execution
 and enforce the original thresholds during merging. The action checks the
@@ -61,18 +62,27 @@ complete shard set and retains failed shard outcomes.
 
 ## Other runners
 
-Keep separate native reports when the runner needs them. For `node:test`, use
-JUnit and LCOV and configure the existing inputs:
+Keep separate native reports when the runner needs them. For `node:test`, a
+`test:ci` script can emit JUnit and LCOV:
 
-```yaml
-test-results: junit.xml
-test-coverage: coverage/lcov.info
+```sh
+node $(test "${CI_TEST_COVERAGE:-true}" = true && printf %s --experimental-test-coverage) \
+  --test --test-reporter=spec --test-reporter-destination=stdout \
+  --test-reporter=junit --test-reporter-destination="$CI_REPORTS_DIR/junit.xml" \
+  --test-reporter=lcov --test-reporter-destination="$CI_REPORTS_DIR/lcov.info"
 ```
 
-For the reusable continuous-integration workflow, supply those paths inside
-its `test` JSON object. Coverage can be disabled without removing detailed test
-results. Test and coverage publication destinations remain independent of the
-number of native files.
+Keep calling `continuous-integration.yml` with its default `test:ci` command.
+No filename settings are required. Coverage can be disabled without removing
+detailed test results. Missing required report kinds and malformed reports fail
+the action; other valid results remain available for diagnosis.
+
+## Lint commands
+
+The lint action discovers supported diagnostics in its fresh `CI_REPORTS_DIR`.
+For example, `lint:ci` can emit ESLint JSON, SARIF or Checkstyle. Configure the
+native reporter in the command, without repeating its output path in the
+workflow. Common owns validation and conversion for all these formats.
 
 ## Report publication
 

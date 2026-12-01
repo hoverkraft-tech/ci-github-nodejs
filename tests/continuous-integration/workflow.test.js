@@ -23,39 +23,23 @@ test("coverage collection defaults to enabled without selecting a provider", asy
     TEST_INPUT: "true",
   });
   assert.equal(outputs.coverage, true);
-  assert.equal(outputs["test-results"], "results.json");
-  assert.equal(outputs["test-coverage"], "results.json");
   const disabled = await runScript("prepare", "test-options", {
     TEST_INPUT: '{"coverage":false}',
   });
   assert.equal(disabled.outputs.coverage, false);
 });
 
-test("custom components retain native report paths", async () => {
-  const { outputs } = await runScript("prepare", "test-options", {
-    TEST_INPUT: JSON.stringify({
-      coverage: true,
-      "test-coverage": "native/coverage.xml",
-      "test-results": "native/junit.xml",
-    }),
-  });
-  assert.equal(outputs["test-coverage"], "native/coverage.xml");
-  assert.equal(outputs["test-results"], "native/junit.xml");
-});
-
 for (const options of [
-  { comment: false },
-  { "report-group": "tests" },
-  { coverage: "github" },
-  { "test-coverage": {} },
+  { unknown: true },
+  { coverage: "yes" },
   { "source-sha": 42 },
 ]) {
-  test(`rejects retired or invalid report options ${JSON.stringify(options)}`, async () => {
+  test(`rejects invalid test options ${JSON.stringify(options)}`, async () => {
     await assert.rejects(
       runScript("prepare", "test-options", {
         TEST_INPUT: JSON.stringify(options),
       }),
-      /Unknown test options|test\.(coverage|test-coverage|source-sha)/,
+      /Unknown test options|test\.(coverage|source-sha)/,
     );
   });
 }
@@ -76,7 +60,7 @@ test("lint configuration rejects ambiguous options and respects disabled checks"
     (
       await runScript("prepare", "lint-options", {
         CHECKS: "true",
-        LINT_INPUT: '{"lint-results":"lint.sarif"}',
+        LINT_INPUT: '{"command":"lint:custom"}',
       })
     ).outputs["lint-enabled"],
     true,
@@ -84,7 +68,7 @@ test("lint configuration rejects ambiguous options and respects disabled checks"
   await assert.rejects(
     runScript("prepare", "lint-options", {
       CHECKS: "true",
-      LINT_INPUT: '{"report-plan":"obsolete"}',
+      LINT_INPUT: '{"unknown":true}',
     }),
     /Unknown lint options/,
   );
@@ -501,7 +485,6 @@ test("prepares isolated shard groups and forwards script arguments", async () =>
     shard: [1, 2],
   });
   assert.equal(first.outputs.shards, 2);
-  assert.equal(first.outputs["test-coverage"], "coverage/lcov.info");
   assert.equal(first.outputs["merge-command"], "test:merge");
   assert.notEqual(first.outputs.group, second.outputs.group);
   assert.deepEqual(Array.from(first.outputs.arguments), [
@@ -509,10 +492,9 @@ test("prepares isolated shard groups and forwards script arguments", async () =>
     "config with spaces.js",
   ]);
   const defaults = await runScript("prepare", "test-options", {
-    TEST_INPUT: '{"shards":1,"test-results":"custom.json"}',
+    TEST_INPUT: '{"shards":1}',
   });
   assert.equal(defaults.outputs.shards, 1);
-  assert.equal(defaults.outputs["test-coverage"], "custom.json");
   assert.equal(defaults.outputs.group, "");
   assert.equal(defaults.outputs["merge-command"], defaults.outputs.command);
 });

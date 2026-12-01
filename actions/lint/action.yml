@@ -31,7 +31,7 @@ inputs:
     default: "false"
   command:
     description: |-
-      npm/pnpm/Yarn script to run. Generate the declared native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif".
+      npm/pnpm/Yarn script to run. Generate the supported native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif".
     required: false
     default: "lint:ci"
   path-mapping:
@@ -48,9 +48,6 @@ inputs:
       working-directory. Required with source-sha outside GITHUB_WORKSPACE; use
       a dot for the repository root.
     default: ""
-  lint-results:
-    description: Required native report paths relative to CI_REPORTS_DIR, one per line.
-    default: lint.sarif
 
 runs:
   using: "composite"
@@ -85,7 +82,6 @@ runs:
         SOURCE_SHA: ${{ inputs.source-sha }}
         SOURCE_PREFIX: ${{ inputs.source-prefix }}
         PATH_MAPPING: ${{ inputs.path-mapping }}
-        RESULTS: ${{ inputs.lint-results }}
       with:
         script: |
           const { ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
@@ -93,7 +89,7 @@ runs:
           core.setOutput('definition', ReportDefinition.create({
             workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
             runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
-            mapping: process.env.PATH_MAPPING, results: process.env.RESULTS
+            mapping: process.env.PATH_MAPPING
           }));
     - id: prepare-reports
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -147,7 +143,7 @@ runs:
     - id: reports
       name: Prepare and retain reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@23aa1846c8c6d829f321984b6d0252ebc36b01ee # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@d22d9532441a353f54431721affbf3ec7874034b # PR #683
       with:
         definition: ${{ steps.prepare-reports.outputs.definition }}
         directory: ${{ steps.prepare-reports.outputs.report-directory }}

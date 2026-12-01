@@ -7,9 +7,9 @@ description: |
   Missing or malformed reports fail even after a successful command. Available
   diagnostics are retained after failures. Call common publish-ci-reports once after all checks.
   Producer jobs require actions: read and contents: read, with source checked out and Git available (including in CI containers).
-  CI_TEST_COVERAGE indicates whether to instrument tests. By default, results.json
-  supplies both test results and coverage using native Vitest or Jest JSON. Set
-  test-results and test-coverage to separate paths for runners such as node:test.
+  CI_TEST_COVERAGE indicates whether to instrument tests. Supported native outputs
+  are discovered automatically, including combined Vitest/Jest JSON and separate
+  JUnit and LCOV reports. No report filenames need declaring.
   See the [native test report guide](../../docs/usage/test-reports.md) for runner and shard configuration.
 author: hoverkraft
 branding:
@@ -83,19 +83,6 @@ inputs:
       working-directory. Required with source-sha outside GITHUB_WORKSPACE; use
       a dot for the repository root.
     default: ""
-  test-results:
-    description:
-      Required native test report paths relative to CI_REPORTS_DIR, one
-      per line. A combined JSON report can also supply coverage.
-    default: results.json
-  test-coverage:
-    description: Required native coverage paths relative to CI_REPORTS_DIR when
-      coverage is enabled, one per line. Defaults to test-results for combined
-      JSON, or coverage/lcov.info when merging Vitest shards. Vitest shard
-      merging emits coverage separately; enable lcovonly when CI_TEST_MERGE is
-      true.
-    default: ""
-
 outputs:
   report-artifact-id:
     description: Native report bundle, including available diagnostics after failures.
@@ -185,11 +172,7 @@ runs:
         SOURCE_SHA: ${{ inputs.source-sha }}
         SOURCE_PREFIX: ${{ inputs.source-prefix }}
         PATH_MAPPING: ${{ inputs.path-mapping }}
-        RESULTS: ${{ inputs.test-results }}
         COVERAGE: ${{ inputs.coverage }}
-        COVERAGE_PATHS:
-          ${{ inputs.test-coverage || (inputs.merge-shards != '' &&
-          'coverage/lcov.info' || inputs.test-results) }}
         MERGE_SHARDS: ${{ inputs.merge-shards }}
       with:
         script: |
@@ -198,8 +181,8 @@ runs:
           core.setOutput('definition', ReportDefinition.create({
             workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
             runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
-            mapping: process.env.PATH_MAPPING, results: process.env.RESULTS, coverage: process.env.COVERAGE,
-            coveragePaths: process.env.COVERAGE_PATHS, shards: process.env.MERGE_SHARDS
+            mapping: process.env.PATH_MAPPING, coverage: process.env.COVERAGE,
+            shards: process.env.MERGE_SHARDS
           }));
     - id: prepare-reports
       if: inputs.shard == ''
@@ -305,7 +288,7 @@ runs:
     - id: reports
       name: Prepare and retain reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
-      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@23aa1846c8c6d829f321984b6d0252ebc36b01ee # PR #683 (unreleased)
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@d22d9532441a353f54431721affbf3ec7874034b # PR #683
       with:
         definition: ${{ steps.prepare-reports.outputs.definition }}
         directory: ${{ steps.prepare-reports.outputs.report-directory }}

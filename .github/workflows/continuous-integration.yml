@@ -2,10 +2,9 @@
 
 # Report artifacts
 
-# Commands write their declared native outputs into CI_REPORTS_DIR.
-# Test results and coverage default to the same native results.json; lint defaults to
-# lint.sarif. Configure test-results, test-coverage or lint-results beside the
-# command when a runner needs separate files. See [native test reports](../../docs/usage/test-reports.md).
+# Commands write supported native outputs into CI_REPORTS_DIR.
+# The language actions discover report files automatically. Callers configure
+# commands, not filenames. See [native test reports](../../docs/usage/test-reports.md).
 # The lint and test actions validate these outputs and upload report artifacts.
 # Test actions merge shards natively; their coverage output remains separate.
 # Producer calls require actions: read and contents: read.
@@ -92,7 +91,7 @@ on:
         default: true
       lint:
         description: |-
-          Lint options: command (default lint:ci) and lint-results (default lint.sarif). Commands write native results under CI_REPORTS_DIR. Empty disables lint.
+          Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.
         type: string
         required: false
         default: "true"
@@ -126,7 +125,7 @@ on:
         default: true
       test:
         description: |-
-          Test options: command (default test:ci), arguments, coverage (boolean, default true), test-results (default results.json), test-coverage (defaults to test-results, or coverage/lcov.info for Vitest shard merging), shards and merge-command. Paths are relative to CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
+          Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
         type: string
         required: false
         default: "true"
@@ -251,11 +250,8 @@ jobs:
       test-group: ${{ steps.test-options.outputs.group }}
       test-merge-command: ${{ steps.test-options.outputs.merge-command }}
       lint-enabled: ${{ steps.lint-options.outputs.lint-enabled }}
-      test-test-results: ${{ steps.test-options.outputs.test-results }}
-      test-test-coverage: ${{ steps.test-options.outputs.test-coverage }}
       test-source-sha: ${{ steps.test-options.outputs.source-sha }}
       test-source-prefix: ${{ steps.test-options.outputs.source-prefix }}
-      test-coverage-paths: ${{ steps.test-options.outputs.test-coverage }}
     steps:
       - id: test-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -280,8 +276,7 @@ jobs:
               }
             }
 
-            for (const field of ['test-results','test-coverage']) { if (testOptions[field] !== undefined && (typeof testOptions[field] !== 'string' || !testOptions[field].trim())) throw new Error('test.' + field + ' must be nonempty native report paths.'); }
-            const allowed = ['coverage','test-coverage','source-sha','source-prefix','command','merge-command','test-results','arguments','shards'];
+            const allowed = ['coverage','source-sha','source-prefix','command','merge-command','arguments','shards'];
             const unknown = Object.keys(testOptions).filter(key => !allowed.includes(key));
             if (unknown.length) throw new Error('Unknown test options: ' + unknown.join(', ') + '.');
             if (testOptions.coverage === undefined) {
@@ -296,7 +291,6 @@ jobs:
             if (!Number.isInteger(shards) || shards < 1 || shards > 256) {
               throw new Error('test.shards must be an integer from 1 to 256.');
             }
-            core.setOutput('test-coverage', testOptions['test-coverage'] || (shards > 1 ? 'coverage/lcov.info' : testOptions['test-results'] || 'results.json'));
             const args = testOptions.arguments === undefined ? [] : testOptions.arguments;
             if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) {
               throw new Error('test.arguments must be an array of strings without null bytes.');
@@ -313,7 +307,6 @@ jobs:
             core.setOutput('arguments', args);
             core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || 'test:ci');
             core.setOutput('coverage', testOptions.coverage );
-            core.setOutput('test-results', testOptions['test-results'] || 'results.json');
             core.setOutput('command', testOptions.command || 'test:ci');
 
       - id: package-config
@@ -554,7 +547,7 @@ jobs:
             const enabled = process.env.CHECKS === 'true' && !['','false','null'].includes(raw);
             if (enabled && raw !== 'true') {
               const options = JSON.parse(raw);
-              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['command','lint-results','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
+              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['command','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
               for (const value of Object.values(options)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
             }
             core.setOutput('lint-enabled', enabled);
@@ -654,7 +647,6 @@ jobs:
             }
 
             core.setOutput('command', lintOptions.command || 'lint:ci');
-            core.setOutput('lint-results', lintOptions['lint-results'] || 'lint.sarif');
 
             core.setOutput('source-sha', lintOptions['source-sha'] || '');
             core.setOutput('source-prefix', lintOptions['source-prefix'] || '');
@@ -667,7 +659,6 @@ jobs:
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ steps.preparel-lint-options.outputs.command }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          lint-results: ${{ steps.preparel-lint-options.outputs.lint-results }}
           source-sha: ${{ steps.preparel-lint-options.outputs.source-sha }}
           source-prefix: ${{ steps.preparel-lint-options.outputs.source-prefix }}
 
@@ -761,10 +752,8 @@ jobs:
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
           coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          test-results: ${{ needs.prepare.outputs.test-test-results }}
           source-sha: ${{ needs.prepare.outputs.test-source-sha }}
           source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
-          test-coverage: ${{ needs.prepare.outputs.test-coverage-paths }}
 
   test-merge:
     name: Merge test results
@@ -802,10 +791,8 @@ jobs:
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
           coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          test-results: ${{ needs.prepare.outputs.test-test-results }}
           source-sha: ${{ needs.prepare.outputs.test-source-sha }}
           source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
-          test-coverage: ${{ needs.prepare.outputs.test-coverage-paths }}
 
       - name: Require successful shards
         if: always()

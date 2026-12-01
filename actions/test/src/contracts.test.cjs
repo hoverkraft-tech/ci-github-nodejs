@@ -9,9 +9,7 @@ test("prebuilt checks require explicit source identity and map paths to the chec
     workspace: "/checkout",
     directory: "/image/app",
     runtime: "v24",
-    results: "results.json",
     coverage: "true",
-    coveragePaths: "results.json",
   };
   assert.throws(
     () => ReportDefinition.create(input),
@@ -26,11 +24,8 @@ test("prebuilt checks require explicit source identity and map paths to the chec
   assert.equal(definition.source.sha, "a".repeat(40));
   assert.deepEqual(definition["path-mapping"], { "/image/app": "apps/api" });
   assert.deepEqual(
-    definition.reports.map(({ kind, pattern }) => ({ kind, pattern })),
-    [
-      { kind: "test", pattern: "results.json" },
-      { kind: "coverage", pattern: "results.json" },
-    ],
+    definition.reports.map(({ kind }) => ({ kind })),
+    [{ kind: "test" }, { kind: "coverage" }],
   );
 });
 
@@ -39,9 +34,7 @@ test("invalid merged shard counts cannot silently become an unsharded report", (
     workspace: "/checkout",
     directory: "/checkout",
     runtime: "v24",
-    results: "junit.xml",
     coverage: "true",
-    coveragePaths: "lcov.info",
   };
   for (const shards of ["invalid", "0", "1", "257"])
     assert.throws(
@@ -55,21 +48,14 @@ test("invalid merged shard counts cannot silently become an unsharded report", (
   });
 });
 
-test("secondary runs retain tests without coverage promises and reject invalid report inputs", () => {
+test("secondary runs retain tests without coverage promises and reject invalid path mappings", () => {
   const input = {
     workspace: "/repository",
     directory: "/repository/app",
     runtime: "v24",
-    results: "junit.xml",
     coverage: "false",
   };
-  assert.deepEqual(ReportDefinition.create(input).reports, [
-    { kind: "test", pattern: "junit.xml" },
-  ]);
-  assert.throws(
-    () => ReportDefinition.create({ ...input, results: "  " }),
-    /must not be empty/,
-  );
+  assert.deepEqual(ReportDefinition.create(input).reports, [{ kind: "test" }]);
   assert.throws(
     () => ReportDefinition.create({ ...input, mapping: "[]" }),
     /JSON object/,

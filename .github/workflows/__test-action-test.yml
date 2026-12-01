@@ -46,7 +46,7 @@ jobs:
             fs.writeFileSync('report-fixture/source.cjs', 'module.exports = value => value;\n');
             fs.writeFileSync('report-fixture/test.cjs', "require('node:test').test('report fixture', () => require('node:assert/strict').equal(require('./source.cjs')(process.env.EXPECT_FAILURE), 'false'));\n");
             await exec.exec('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: 'report-fixture' });
-      - name: Act - Run tests with comments disabled and no write token
+      - name: Act - Discover native reports without filename configuration
         id: test
         uses: $/actions/test
         env:
@@ -55,8 +55,6 @@ jobs:
           working-directory: report-fixture
           command: test:ci
           coverage: "true"
-          test-results: junit.xml
-          test-coverage: lcov.info
       - name: Assert - Retrieve reports even after a failed test
         if: steps.test.outputs.report-artifact-id != ''
         uses: hoverkraft-tech/ci-github-common/actions/download-artifact@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
