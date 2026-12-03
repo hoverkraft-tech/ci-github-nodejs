@@ -40,7 +40,7 @@ Test actions merge shards natively; their coverage output remains separate.
 Producer calls require actions: read and contents: read.
 
 The caller publishes those artifacts once with `publish-ci-reports.yml`.
-See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/feat/native-github-coverage/.github/workflows/publish-ci-reports.md#consumer-workflow).
+See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow).
 
 Prebuilt CI containers must include Git. They require a checkout for source verification and
 test.source-sha plus test.source-prefix identifying the tested source.

@@ -26,7 +26,7 @@ jobs:
         working-directory: actions/test
         run: npm run check:dist
       - name: Assert - Verify the isolated action contracts
-        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@a4afe51a04cd4fcb7189f0f6e91ec479649af06f # PR #683 (unreleased)
+        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           working-directory: actions/test
       - name: Arrange - Create a dependency-free native test project
@@ -56,7 +56,7 @@ jobs:
           coverage: "true"
       - name: Assert - Retrieve reports even after a failed test
         if: steps.test.outputs.report-artifact-id != ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           artifact-ids: ${{ steps.test.outputs.report-artifact-id }}
           path: downloaded-reports

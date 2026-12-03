@@ -108,5 +108,5 @@ complete shard set and retains failed shard outcomes.
 
 Configure publication destinations and credentials on the outer
 `publish-ci-reports.yml` call. Follow the
-[common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/feat/native-github-coverage/.github/workflows/publish-ci-reports.md#consumer-workflow)
+[common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
 for the caller workflow, permissions and separate completion gate.
