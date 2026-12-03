@@ -22,6 +22,12 @@ jobs:
       security-events: write
       statuses: write
 
+  test-bundled-actions:
+    needs: lint
+    uses: hoverkraft-tech/ci-github-common/.github/workflows/test-action-distributions.yml@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+    permissions:
+      contents: read
+
   test-release:
     name: Test release preparation and recovery
     uses: $/.github/workflows/__test-release.yml

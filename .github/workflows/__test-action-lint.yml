@@ -18,17 +18,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Arrange - Install action build dependencies
-        uses: $/actions/setup-node
-        with:
-          working-directory: actions/lint
-      - name: Assert - Verify the checked-in action distribution
-        working-directory: actions/lint
-        run: npm run check:dist
-      - name: Assert - Verify the isolated action contracts
-        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          working-directory: actions/lint
       - name: Arrange - Create a dependency-free lint project
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:

@@ -16,7 +16,10 @@ npm test --prefix actions/test
 npm run build --prefix actions/test
 ```
 
-Commit the updated distribution. Dedicated lint and test workflows verify
-reproducibility, isolated distribution contracts and actual native report
-retention. The outer `publish-ci-reports.yml` workflow handles publication.
+Commit the updated distribution. Common's
+[`test-action-distributions.yml`](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/test-action-distributions.md)
+discovers bundled actions, runs `check:dist` and tests isolated bundles on a host
+and in a Node.js container. The package-owned scripts remain available locally.
+Dedicated lint and test workflows verify actual native report retention.
+The outer `publish-ci-reports.yml` workflow handles publication.
 See the [consumer guide](../usage/test-reports.md) for report generation.
