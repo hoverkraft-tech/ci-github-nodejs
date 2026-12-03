@@ -40,7 +40,7 @@ Test actions merge shards natively; their coverage output remains separate.
 Producer calls require actions: read and contents: read.
 
 The caller publishes those artifacts once with `publish-ci-reports.yml`.
-See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/44d42ca06b9f722d8ab79af4f588f30ad1e16bc5/docs/usage/ci-reports.md#consumer-workflow).
+See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/feat/native-github-coverage/.github/workflows/publish-ci-reports.md#consumer-workflow).
 
 Prebuilt CI containers must include Git. They require a checkout for source verification and
 test.source-sha plus test.source-prefix identifying the tested source.
@@ -67,7 +67,7 @@ on:
 permissions: {}
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
     permissions:
       actions: read
       contents: read
@@ -157,7 +157,7 @@ jobs:
       # Default: `true`
       checks: true
 
-      # Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.
+      # Lint options: engine (`auto`, `biome` or `eslint`), optional custom command and arguments. Auto prefers lint:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Empty disables lint.
       # Default: `true`
       lint: "true"
 
@@ -187,7 +187,7 @@ jobs:
       # Default: `true`
       dependency-review: true
 
-      # Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
+      # Test options: engine (`auto`, `vitest`, `jest` or `node:test`), optional custom command, arguments, coverage (boolean, default true), shards and merge-command. Auto prefers test:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
       # Default: `true`
       test: "true"
 
@@ -289,7 +289,7 @@ jobs:
 |                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
 |                         | Example: `{"tests":"my-cli --help"}`                                                                                                                                                                                                                                                                                                                                                                |              |             |                     |
 | **`checks`**            | Optional flag to enable check steps.                                                                                                                                                                                                                                                                                                                                                                | **false**    | **boolean** | `true`              |
-| **`lint`**              | Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.                                                                                                                                                                                                                                                                   | **false**    | **string**  | `true`              |
+| **`lint`**              | Lint options: engine (`auto`, `biome` or `eslint`), optional custom command and arguments. Auto prefers lint:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Empty disables lint.                                                                                                                                          | **false**    | **string**  | `true`              |
 | **`code-ql`**           | CodeQL analysis language, or a JSON object with `languages` and optional `config-file`.                                                                                                                                                                                                                                                                                                             | **false**    | **string**  | `typescript`        |
 |                         | Set to an empty string to disable CodeQL.                                                                                                                                                                                                                                                                                                                                                           |              |             |                     |
 |                         | In JSON form, `languages` must be a nonempty string and `config-file` must be a string.                                                                                                                                                                                                                                                                                                             |              |             |                     |
@@ -303,7 +303,7 @@ jobs:
 | **`dependency-review`** | Enable dependency review scan.                                                                                                                                                                                                                                                                                                                                                                      | **false**    | **boolean** | `true`              |
 |                         | Works with public repositories and private repositories with a GitHub Advanced Security license.                                                                                                                                                                                                                                                                                                    |              |             |                     |
 |                         | See <https://github.com/actions/dependency-review-action>.                                                                                                                                                                                                                                                                                                                                          |              |             |                     |
-| **`test`**              | Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.                                                                                                                            | **false**    | **string**  | `true`              |
+| **`test`**              | Test options: engine (`auto`, `vitest`, `jest` or `node:test`), optional custom command, arguments, coverage (boolean, default true), shards and merge-command. Auto prefers test:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.     | **false**    | **string**  | `true`              |
 | **`working-directory`** | Working directory where dependencies and application commands run.                                                                                                                                                                                                                                                                                                                                  | **false**    | **string**  | `.`                 |
 |                         | Relative paths resolve against the workspace of each application job.                                                                                                                                                                                                                                                                                                                               |              |             |                     |
 |                         | Directory existence and non-container workspace boundaries are validated in those jobs.                                                                                                                                                                                                                                                                                                             |              |             |                     |
@@ -443,7 +443,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -509,7 +509,7 @@ jobs:
   # Run CI checks inside the Docker container
   continuous-integration:
     needs: build-image
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -533,7 +533,7 @@ on:
     branches: [main]
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write
@@ -561,7 +561,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
     permissions:
       id-token: write
       security-events: write

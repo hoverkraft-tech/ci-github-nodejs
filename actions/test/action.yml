@@ -1,6 +1,13 @@
 name: "Test"
 description: |
-  Run project test commands and validate their native reports before publication.
+  Run a native test preset or a project command and validate its reports before publication.
+
+  engine: auto uses test:ci when present, otherwise selects one declared Vitest or
+  Jest dependency, or an exact node --test script. Ambiguous projects require an
+  explicit engine or command. Project-specific test scripts or hooks also require
+  an explicit choice. Presets run the installed tool with native reporting;
+  project configuration still owns test selection and coverage thresholds.
+  Use command for package scripts with setup hooks or other project-specific behavior.
 
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
@@ -33,18 +40,21 @@ inputs:
     description: "Whether running in container mode (skips checkout and node setup)"
     required: false
     default: "false"
+  engine:
+    description: Test preset, `auto`, `vitest`, `jest` or `node:test`. Presets configure reports and coverage without a test:ci script. An explicit command requires auto.
+    default: "auto"
   command:
     description: |-
-      Package script to run. Write native reports into CI_REPORTS_DIR and enable coverage when CI_TEST_COVERAGE is true. See the native test report guide for Vitest, Jest, node:test and sharding configuration.
+      Optional package script replacing preset execution. The script owns its native reporters, writes into CI_REPORTS_DIR and honors CI_TEST_COVERAGE. Automatic selection prefers an existing test:ci script, preserving package-manager lifecycle behavior.
     required: false
-    default: "test:ci"
+    default: ""
   coverage:
     description: Collect and require coverage. The project command must honor
       CI_TEST_COVERAGE when selecting instrumentation.
     default: "true"
   arguments:
     description: |
-      JSON array of arguments passed to the package script without shell expansion.
+      JSON array of native preset arguments or custom package-script arguments, without shell expansion.
       npm receives its required `--` separator; pnpm and Yarn receive arguments directly.
     default: "[]"
   shard:
@@ -216,10 +226,13 @@ runs:
         RUN_TEST_COMMAND: ${{ inputs.container == 'true' &&
           steps.get-package-manager.outputs.run-script-command ||
           steps.setup-node.outputs.run-script-command }}
+        EXEC_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.exec-command || steps.setup-node.outputs.exec-command }}
+        TEST_ENGINE: ${{ inputs.engine }}
         WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
         TEST_COMMAND: ${{ inputs.command }}
         TEST_ARGUMENTS: ${{ steps.prepare-test.outputs.arguments }}
         TEST_SHARD: ${{ inputs.shard }}
+        TEST_MERGE: ${{ inputs.merge-shards }}
         SHARDS_FAILED: ${{ steps.validate-shards.outputs.failed }}
         CI_REPORTS_DIR: ${{ steps.prepare-reports.outputs.report-directory ||
           steps.prepare-test.outputs.directory }}
@@ -232,14 +245,19 @@ runs:
           process.chdir(workingDirectory);
 
           const runScriptCommand = process.env.RUN_TEST_COMMAND;
-          const testCommand = process.env.TEST_COMMAND || 'test:ci';
           const { TestShards } = require(`${process.env.NODE_ACTION_PATH}/TestShards.cjs`);
-          const args = TestShards.scriptArguments(runScriptCommand, testCommand, TestShards.arguments(process.env.TEST_ARGUMENTS));
-
-          core.info(`🧪 Running test command: ${testCommand}...`);
+          const { TestCommand } = require(`${process.env.NODE_ACTION_PATH}/dist/index.js`);
+          const invocation = TestCommand.create({
+            engine: process.env.TEST_ENGINE, command: process.env.TEST_COMMAND,
+            project: workingDirectory, runScriptCommand, execCommand: process.env.EXEC_COMMAND,
+            args: TestShards.arguments(process.env.TEST_ARGUMENTS),
+            directory: process.env.CI_REPORTS_DIR, coverage: process.env.CI_TEST_COVERAGE === 'true',
+            shard: Boolean(process.env.TEST_SHARD), merge: Boolean(process.env.TEST_MERGE)
+          });
+          core.info(`🧪 Running tests: ${invocation.command} ${invocation.args.join(' ')}`);
 
           try {
-            const exitCode = await exec.exec(runScriptCommand, args, {
+            const exitCode = await exec.exec(invocation.command, invocation.args, {
               cwd: workingDirectory,
               env: { ...process.env, CI: 'true', CI_TEST_SHARD: process.env.TEST_SHARD || '' },
               ignoreReturnCode: true

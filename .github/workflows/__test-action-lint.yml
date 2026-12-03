@@ -26,7 +26,7 @@ jobs:
         working-directory: actions/lint
         run: npm run check:dist
       - name: Assert - Verify the isolated action contracts
-        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@d2ffd56d454d76f14fef75ec9a3feeb0fb94843e # PR #683 (unreleased)
+        uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@a4afe51a04cd4fcb7189f0f6e91ec479649af06f # PR #683 (unreleased)
         with:
           working-directory: actions/lint
       - name: Arrange - Create a dependency-free lint project

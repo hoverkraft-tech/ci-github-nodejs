@@ -34,7 +34,7 @@ Action to setup Node.js and install dependencies according to the package manage
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/setup-node@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+- uses: hoverkraft-tech/ci-github-nodejs/actions/setup-node@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
   with:
     # Install project dependencies after configuring Node.js and the package manager.
     # Set false when only tooling is needed, such as packaging prepared build files,
@@ -93,10 +93,11 @@ Action to setup Node.js and install dependencies according to the package manage
 
 ## Outputs
 
-| **Output**               | **Description**                                      |
-| ------------------------ | ---------------------------------------------------- |
-| **`package-manager`**    | Detected package manager (`npm`, `pnpm` or `yarn`).  |
-| **`run-script-command`** | The command to run a script in the package.json file |
+| **Output**               | **Description**                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| **`package-manager`**    | Detected package manager (`npm`, `pnpm` or `yarn`).                              |
+| **`run-script-command`** | The command to run a script in the package.json file                             |
+| **`exec-command`**       | Command to run a locally installed binary without downloading a missing package. |
 
 <!-- outputs:end -->
 

@@ -1,6 +1,12 @@
 name: "Lint"
 description: |
-  Run project lint commands and validate their native reports before publication.
+  Run a native lint preset or a project command and validate its reports before publication.
+
+  engine: auto uses lint:ci when present, otherwise selects one declared Biome or
+  ESLint dependency. Ambiguous projects and project-specific lint scripts or hooks
+  require an explicit engine or command.
+  Presets run the installed tool with native reporting and fail on warnings.
+  Project configuration owns linter rules. Use command for multiple tools or setup hooks.
 
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
@@ -29,11 +35,17 @@ inputs:
     description: "Whether running in container mode (skips checkout and node setup)"
     required: false
     default: "false"
+  engine:
+    description: Lint preset, `auto`, `biome` or `eslint`. Presets configure reports without a lint:ci script. An explicit command requires auto.
+    default: "auto"
   command:
     description: |-
-      npm/pnpm/Yarn script to run. Generate the supported native diagnostics under CI_REPORTS_DIR, for example Biome with --reporter=sarif --reporter-file="$CI_REPORTS_DIR/lint.sarif".
+      Optional npm/pnpm/Yarn script replacing preset execution. The script writes supported native diagnostics under CI_REPORTS_DIR. Automatic selection prefers an existing lint:ci script, preserving project checks and package-manager lifecycle behavior.
     required: false
-    default: "lint:ci"
+    default: ""
+  arguments:
+    description: JSON array of native preset arguments or custom package-script arguments. Presets check the current directory when omitted.
+    default: "[]"
   path-mapping:
     description: |-
       Optional JSON object mapping native report source path prefixes to repository-relative directories.
@@ -107,6 +119,10 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       # jscpd:ignore-start
       env:
+        NODE_ACTION_PATH: ${{ github.action_path }}
+        LINT_ENGINE: ${{ inputs.engine }}
+        LINT_ARGUMENTS: ${{ inputs.arguments }}
+        EXEC_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.exec-command || steps.setup-node.outputs.exec-command }}
         RUN_LINT_COMMAND: ${{ inputs.container == 'true' &&
           steps.get-package-manager.outputs.run-script-command ||
           steps.setup-node.outputs.run-script-command }}
@@ -121,12 +137,20 @@ runs:
           process.chdir(workingDirectory);
 
           const runScriptCommand = process.env.RUN_LINT_COMMAND;
-          const lintCommand = process.env.LINT_COMMAND || 'lint:ci';
-
-          core.info(`👕 Running lint command: ${lintCommand}...`);
+          const { LintCommand } = require(`${process.env.NODE_ACTION_PATH}/dist/index.js`);
+          const args = JSON.parse(process.env.LINT_ARGUMENTS || '[]');
+          if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) {
+            throw new Error('arguments must be a JSON array of strings without null bytes.');
+          }
+          const invocation = LintCommand.create({
+            engine: process.env.LINT_ENGINE, command: process.env.LINT_COMMAND,
+            project: workingDirectory, runScriptCommand, execCommand: process.env.EXEC_COMMAND,
+            directory: process.env.CI_REPORTS_DIR, args
+          });
+          core.info(`👕 Running lint: ${invocation.command} ${invocation.args.join(' ')}`);
 
           try {
-            const exitCode = await exec.exec(runScriptCommand, [lintCommand], {
+            const exitCode = await exec.exec(invocation.command, invocation.args, {
               cwd: workingDirectory,
               ignoreReturnCode: true
             });

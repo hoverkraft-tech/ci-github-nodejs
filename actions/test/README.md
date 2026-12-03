@@ -24,7 +24,14 @@
 
 ## Overview
 
-Run project test commands and validate their native reports before publication.
+Run a native test preset or a project command and validate its reports before publication.
+
+engine: auto uses test:ci when present, otherwise selects one declared Vitest or
+Jest dependency, or an exact node --test script. Ambiguous projects require an
+explicit engine or command. Project-specific test scripts or hooks also require
+an explicit choice. Presets run the installed tool with native reporting;
+project configuration still owns test selection and coverage thresholds.
+Use command for package scripts with setup hooks or other project-specific behavior.
 
 Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
 required reports there; stale files in the project cannot satisfy the contract.
@@ -42,7 +49,7 @@ See the [native test report guide](../../docs/usage/test-reports.md) for runner 
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/test@7357a32ac2222654f1de2e28432f96d8e0a7670a # feat/native-github-coverage
+- uses: hoverkraft-tech/ci-github-nodejs/actions/test@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.
@@ -61,15 +68,18 @@ See the [native test report guide](../../docs/usage/test-reports.md) for runner 
     # Default: `false`
     container: "false"
 
-    # Package script to run. Write native reports into CI_REPORTS_DIR and enable coverage when CI_TEST_COVERAGE is true. See the native test report guide for Vitest, Jest, node:test and sharding configuration.
-    # Default: `test:ci`
-    command: test:ci
+    # Test preset, `auto`, `vitest`, `jest` or `node:test`. Presets configure reports and coverage without a test:ci script. An explicit command requires auto.
+    # Default: `auto`
+    engine: auto
+
+    # Optional package script replacing preset execution. The script owns its native reporters, writes into CI_REPORTS_DIR and honors CI_TEST_COVERAGE. Automatic selection prefers an existing test:ci script, preserving package-manager lifecycle behavior.
+    command: ""
 
     # Collect and require coverage. The project command must honor CI_TEST_COVERAGE when selecting instrumentation.
     # Default: `true`
     coverage: "true"
 
-    # JSON array of arguments passed to the package script without shell expansion.
+    # JSON array of native preset arguments or custom package-script arguments, without shell expansion.
     # npm receives its required `--` separator; pnpm and Yarn receive arguments directly.
     #
     # Default: `[]`
@@ -109,34 +119,35 @@ See the [native test report guide](../../docs/usage/test-reports.md) for runner 
 
 ## Inputs
 
-| **Input**               | **Description**                                                                                                                                                                                             | **Required** | **Default** |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
-| **`ignore-scripts`**    | Disable project and dependency lifecycle scripts during installation.                                                                                                                                       | **false**    | `true`      |
-|                         | Set false to allow installation hooks, subject to the package manager's script approval settings.                                                                                                           |              |             |
-|                         | Explicit commands are unaffected. Does not apply in container mode, which skips installation.                                                                                                               |              |             |
-| **`working-directory`** | Working directory where test commands are executed.                                                                                                                                                         | **false**    | `.`         |
-|                         | Can be absolute or relative to the repository root.                                                                                                                                                         |              |             |
-| **`container`**         | Whether running in container mode (skips checkout and node setup)                                                                                                                                           | **false**    | `false`     |
-| **`command`**           | Package script to run. Write native reports into CI_REPORTS_DIR and enable coverage when CI_TEST_COVERAGE is true. See the native test report guide for Vitest, Jest, node:test and sharding configuration. | **false**    | `test:ci`   |
-| **`coverage`**          | Collect and require coverage. The project command must honor CI_TEST_COVERAGE when selecting instrumentation.                                                                                               | **false**    | `true`      |
-| **`arguments`**         | JSON array of arguments passed to the package script without shell expansion.                                                                                                                               | **false**    | `[]`        |
-|                         | npm receives its required `--` separator; pnpm and Yarn receive arguments directly.                                                                                                                         |              |             |
-| **`shard`**             | Optional Vitest shard as index/total, for example `1/2`. Requires shard-group.                                                                                                                              | **false**    | -           |
-|                         | Adds native shard/blob arguments, sets CI_TEST_SHARD, and uploads a checked blob payload                                                                                                                    |              |             |
-|                         | after tests, including failures. Individual reporting is disabled for shards.                                                                                                                               |              |             |
-|                         | Use reporter-specific `--outputFile.json` rather than scalar `--outputFile` in the package script.                                                                                                          |              |             |
-|                         | Keep coverage collection enabled; defer configured coverage thresholds to the merge                                                                                                                         |              |             |
-|                         | when CI_TEST_SHARD is nonempty. The workflow normally supplies these orchestration inputs.                                                                                                                  |              |             |
-| **`shard-group`**       | Unique artifact group for this project, workflow invocation, run and attempt.                                                                                                                               | **false**    | -           |
-|                         | Use only letters, numbers, underscores and hyphens. Never reuse across attempts.                                                                                                                            |              |             |
-|                         | All shards and their merge must use the same group and absolute project directory.                                                                                                                          |              |             |
-| **`merge-shards`**      | Optional expected Vitest shard count (2-256). Requires shard-group and excludes shard.                                                                                                                      | **false**    | -           |
-|                         | Downloads this run's matching payloads, validates the complete set and adds --merge-reports.                                                                                                                |              |             |
-|                         | The package script must enable final reporters and original coverage thresholds.                                                                                                                            |              |             |
-|                         | A failed shard remains fatal even if merging succeeds. Partial reruns require a full workflow rerun.                                                                                                        |              |             |
-| **`path-mapping`**      | Optional JSON object mapping native report source path prefixes to repository-relative directories.                                                                                                         | **false**    | -           |
-| **`source-sha`**        | Source commit tested by a prebuilt container; must equal the checked-out revision.                                                                                                                          | **false**    | -           |
-| **`source-prefix`**     | Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.                                            | **false**    | -           |
+| **Input**               | **Description**                                                                                                                                                                                                                                          | **Required** | **Default** |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
+| **`ignore-scripts`**    | Disable project and dependency lifecycle scripts during installation.                                                                                                                                                                                    | **false**    | `true`      |
+|                         | Set false to allow installation hooks, subject to the package manager's script approval settings.                                                                                                                                                        |              |             |
+|                         | Explicit commands are unaffected. Does not apply in container mode, which skips installation.                                                                                                                                                            |              |             |
+| **`working-directory`** | Working directory where test commands are executed.                                                                                                                                                                                                      | **false**    | `.`         |
+|                         | Can be absolute or relative to the repository root.                                                                                                                                                                                                      |              |             |
+| **`container`**         | Whether running in container mode (skips checkout and node setup)                                                                                                                                                                                        | **false**    | `false`     |
+| **`engine`**            | Test preset, `auto`, `vitest`, `jest` or `node:test`. Presets configure reports and coverage without a test:ci script. An explicit command requires auto.                                                                                                | **false**    | `auto`      |
+| **`command`**           | Optional package script replacing preset execution. The script owns its native reporters, writes into CI_REPORTS_DIR and honors CI_TEST_COVERAGE. Automatic selection prefers an existing test:ci script, preserving package-manager lifecycle behavior. | **false**    | -           |
+| **`coverage`**          | Collect and require coverage. The project command must honor CI_TEST_COVERAGE when selecting instrumentation.                                                                                                                                            | **false**    | `true`      |
+| **`arguments`**         | JSON array of native preset arguments or custom package-script arguments, without shell expansion.                                                                                                                                                       | **false**    | `[]`        |
+|                         | npm receives its required `--` separator; pnpm and Yarn receive arguments directly.                                                                                                                                                                      |              |             |
+| **`shard`**             | Optional Vitest shard as index/total, for example `1/2`. Requires shard-group.                                                                                                                                                                           | **false**    | -           |
+|                         | Adds native shard/blob arguments, sets CI_TEST_SHARD, and uploads a checked blob payload                                                                                                                                                                 |              |             |
+|                         | after tests, including failures. Individual reporting is disabled for shards.                                                                                                                                                                            |              |             |
+|                         | Use reporter-specific `--outputFile.json` rather than scalar `--outputFile` in the package script.                                                                                                                                                       |              |             |
+|                         | Keep coverage collection enabled; defer configured coverage thresholds to the merge                                                                                                                                                                      |              |             |
+|                         | when CI_TEST_SHARD is nonempty. The workflow normally supplies these orchestration inputs.                                                                                                                                                               |              |             |
+| **`shard-group`**       | Unique artifact group for this project, workflow invocation, run and attempt.                                                                                                                                                                            | **false**    | -           |
+|                         | Use only letters, numbers, underscores and hyphens. Never reuse across attempts.                                                                                                                                                                         |              |             |
+|                         | All shards and their merge must use the same group and absolute project directory.                                                                                                                                                                       |              |             |
+| **`merge-shards`**      | Optional expected Vitest shard count (2-256). Requires shard-group and excludes shard.                                                                                                                                                                   | **false**    | -           |
+|                         | Downloads this run's matching payloads, validates the complete set and adds --merge-reports.                                                                                                                                                             |              |             |
+|                         | The package script must enable final reporters and original coverage thresholds.                                                                                                                                                                         |              |             |
+|                         | A failed shard remains fatal even if merging succeeds. Partial reruns require a full workflow rerun.                                                                                                                                                     |              |             |
+| **`path-mapping`**      | Optional JSON object mapping native report source path prefixes to repository-relative directories.                                                                                                                                                      | **false**    | -           |
+| **`source-sha`**        | Source commit tested by a prebuilt container; must equal the checked-out revision.                                                                                                                                                                       | **false**    | -           |
+| **`source-prefix`**     | Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root.                                                                                         | **false**    | -           |
 
 <!-- inputs:end -->
 <!-- secrets:start -->

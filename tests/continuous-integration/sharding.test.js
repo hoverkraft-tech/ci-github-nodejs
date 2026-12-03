@@ -12,6 +12,7 @@ import shardsModule from "../../actions/test/TestShards.cjs";
 
 const { TestShards } = shardsModule;
 const require = createRequire(import.meta.url);
+const { TestCommand } = require("../../actions/test/src/TestCommand.cjs");
 const packageDirectory = fileURLToPath(new URL(".", import.meta.url));
 const actionDirectory = fileURLToPath(
   new URL("../../actions/test", import.meta.url),
@@ -48,21 +49,9 @@ function fixture(t) {
   return { configuration, merger, record };
 }
 
-test("script arguments preserve spaces and shell syntax without expansion", () => {
+test("arguments preserve spaces and shell syntax without expansion", () => {
   const args = TestShards.arguments('["--config","a b.js","$(not-a-command)"]');
-  assert.deepEqual(TestShards.scriptArguments("npm run", "test:ci", args), [
-    "test:ci",
-    "--",
-    ...args,
-  ]);
-  for (const manager of ["pnpm", "yarn"])
-    assert.deepEqual(TestShards.scriptArguments(manager, "test:ci", args), [
-      "test:ci",
-      ...args,
-    ]);
-  assert.deepEqual(TestShards.scriptArguments("npm run", "test:ci", []), [
-    "test:ci",
-  ]);
+  assert.deepEqual(args, ["--config", "a b.js", "$(not-a-command)"]);
   for (const input of ['"--coverage"', "[1]", '["\\u0000"]'])
     assert.throws(() => TestShards.arguments(input), /arguments/);
 });
@@ -182,36 +171,31 @@ test("real Vitest merging preserves inventory, coverage, thresholds and failed t
     "dir",
   );
   const cli = path.join(packageDirectory, "node_modules/vitest/vitest.mjs");
-  const run = (args, env = {}) =>
-    spawnSync(
-      process.execPath,
-      [
-        cli,
-        "run",
-        "--config",
-        "fixtures/vitest.config.mjs",
-        "--reporter=default",
-        "--reporter=json",
-        "--outputFile.json=coverage/sharding/results.json",
-        ...args,
-      ],
-      {
-        cwd: project,
-        env: {
-          ...process.env,
-          CI: "true",
-          CI_TEST_SHARD: "",
-          CI_TEST_MERGE: args.some((arg) => arg.startsWith("--merge-reports="))
-            ? "true"
-            : "false",
-          CI_REPORTS_DIR: "",
-          CI_TEST_COVERAGE: "true",
-          ...env,
-        },
-        encoding: "utf8",
-        timeout: 30_000,
+  const run = (args, env = {}) => {
+    const merge = args.some((arg) => arg.startsWith("--merge-reports="));
+    const invocation = TestCommand.create({
+      engine: "vitest",
+      directory: path.join(project, "coverage/sharding"),
+      coverage: true,
+      shard: Boolean(env.CI_TEST_SHARD),
+      merge,
+      args: ["--config", "fixtures/vitest.config.mjs", ...args],
+    });
+    return spawnSync(process.execPath, [cli, ...invocation.args.slice(1)], {
+      cwd: project,
+      env: {
+        ...process.env,
+        CI: "true",
+        CI_TEST_SHARD: "",
+        CI_TEST_MERGE: String(merge),
+        CI_REPORTS_DIR: "",
+        CI_TEST_COVERAGE: "true",
+        ...env,
       },
-    );
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+  };
   const assertSuccess = (result) =>
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const report = () =>
@@ -247,7 +231,7 @@ test("real Vitest merging preserves inventory, coverage, thresholds and failed t
       };
     }
     const lcov = fs.readFileSync(
-      path.join(project, "coverage/sharding/lcov.info"),
+      path.join(project, "coverage/sharding/coverage/lcov.info"),
       "utf8",
     );
     const lines = [...lcov.matchAll(/^DA:(\d+),(\d+)$/gm)];

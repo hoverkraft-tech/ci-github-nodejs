@@ -10,7 +10,7 @@
 # Producer calls require actions: read and contents: read.
 
 # The caller publishes those artifacts once with `publish-ci-reports.yml`.
-# See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/44d42ca06b9f722d8ab79af4f588f30ad1e16bc5/docs/usage/ci-reports.md#consumer-workflow).
+# See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/feat/native-github-coverage/.github/workflows/publish-ci-reports.md#consumer-workflow).
 
 # Prebuilt CI containers must include Git. They require a checkout for source verification and
 # test.source-sha plus test.source-prefix identifying the tested source.
@@ -91,7 +91,7 @@ on:
         default: true
       lint:
         description: |-
-          Lint options: command (default lint:ci). The action discovers supported native results under CI_REPORTS_DIR. Empty disables lint.
+          Lint options: engine (`auto`, `biome` or `eslint`), optional custom command and arguments. Auto prefers lint:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Empty disables lint.
         type: string
         required: false
         default: "true"
@@ -125,7 +125,7 @@ on:
         default: true
       test:
         description: |-
-          Test options: command (default test:ci), arguments, coverage (boolean, default true), shards and merge-command. The action discovers supported native results under CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
+          Test options: engine (`auto`, `vitest`, `jest` or `node:test`), optional custom command, arguments, coverage (boolean, default true), shards and merge-command. Auto prefers test:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
         type: string
         required: false
         default: "true"
@@ -243,6 +243,7 @@ jobs:
       build-artifact: ${{ steps.build-variables.outputs.artifact }}
       test-enabled: ${{ steps.test-options.outputs.enabled }}
       test-command: ${{ steps.test-options.outputs.command }}
+      test-engine: ${{ steps.test-options.outputs.engine }}
       test-coverage: ${{ steps.test-options.outputs.coverage }}
       test-arguments: ${{ steps.test-options.outputs.arguments }}
       test-shards: ${{ steps.test-options.outputs.shards }}
@@ -276,9 +277,12 @@ jobs:
               }
             }
 
-            const allowed = ['coverage','source-sha','source-prefix','command','merge-command','arguments','shards'];
+            const allowed = ['engine','coverage','source-sha','source-prefix','command','merge-command','arguments','shards'];
             const unknown = Object.keys(testOptions).filter(key => !allowed.includes(key));
             if (unknown.length) throw new Error('Unknown test options: ' + unknown.join(', ') + '.');
+            const engine = testOptions.engine ?? 'auto';
+            if (!['auto','vitest','jest','node:test'].includes(engine)) throw new Error('Unknown test engine.');
+            if (engine !== 'auto' && (testOptions.command || testOptions['merge-command'])) throw new Error('Use either a test engine or custom commands.');
             if (testOptions.coverage === undefined) {
               testOptions.coverage = true;
             }
@@ -305,9 +309,10 @@ jobs:
             core.setOutput('matrix', { shard: Array.from({ length: shards }, (_, i) => i + 1) });
             core.setOutput('group', shards > 1 ? require('node:crypto').randomUUID() : '');
             core.setOutput('arguments', args);
-            core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || 'test:ci');
+            core.setOutput('engine', engine);
+            core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || '');
             core.setOutput('coverage', testOptions.coverage );
-            core.setOutput('command', testOptions.command || 'test:ci');
+            core.setOutput('command', testOptions.command || '');
 
       - id: package-config
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -547,8 +552,12 @@ jobs:
             const enabled = process.env.CHECKS === 'true' && !['','false','null'].includes(raw);
             if (enabled && raw !== 'true') {
               const options = JSON.parse(raw);
-              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['command','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
-              for (const value of Object.values(options)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
+              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['engine','command','arguments','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
+              const {arguments: args = [], ...strings} = options;
+              for (const value of Object.values(strings)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
+              if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('lint.arguments must be an array of strings without null bytes.');
+              if (!['auto','biome','eslint'].includes(options.engine ?? 'auto')) throw new Error('Unknown lint engine.');
+              if (options.engine && options.engine !== 'auto' && options.command) throw new Error('Use either a lint engine or a custom command.');
             }
             core.setOutput('lint-enabled', enabled);
 
@@ -646,7 +655,9 @@ jobs:
               }
             }
 
-            core.setOutput('command', lintOptions.command || 'lint:ci');
+            core.setOutput('engine', lintOptions.engine || 'auto');
+            core.setOutput('command', lintOptions.command || '');
+            core.setOutput('arguments', lintOptions.arguments || []);
 
             core.setOutput('source-sha', lintOptions['source-sha'] || '');
             core.setOutput('source-prefix', lintOptions['source-prefix'] || '');
@@ -658,6 +669,8 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ steps.preparel-lint-options.outputs.command }}
+          engine: ${{ steps.preparel-lint-options.outputs.engine }}
+          arguments: ${{ steps.preparel-lint-options.outputs.arguments }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
           source-sha: ${{ steps.preparel-lint-options.outputs.source-sha }}
           source-prefix: ${{ steps.preparel-lint-options.outputs.source-prefix }}
@@ -747,6 +760,7 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ needs.prepare.outputs.test-command }}
+          engine: ${{ needs.prepare.outputs.test-engine }}
           arguments: ${{ needs.prepare.outputs.test-arguments }}
           shard: ${{ needs.prepare.outputs.test-shards != '1' && format('{0}/{1}', matrix.shard, needs.prepare.outputs.test-shards) || '' }}
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
@@ -786,6 +800,7 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ needs.prepare.outputs.test-merge-command }}
+          engine: ${{ needs.prepare.outputs.test-engine }}
           arguments: ${{ needs.prepare.outputs.test-arguments }}
           merge-shards: ${{ needs.prepare.outputs.test-shards }}
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}

@@ -70,6 +70,26 @@ experiment must compare elapsed time and summed job time, including artifact
 transfer and merging. This API implementation does not establish a performance
 gain; retain unsharded execution if overhead outweighs the benefit.
 
+## Native command presets, 2026-12-03
+
+The test and lint actions now offer native engine presets with a custom package
+command option. Automatic selection preserves existing CI scripts, then chooses
+one declared supported engine. Ambiguous projects require an explicit choice.
+Presets configure native reporting and use the project's installed tools and
+configuration; Common continues to own report normalization and publication.
+
+Vitest's preset handles shard and merge reporting without changing the existing
+project-owned coverage thresholds. Projects still defer thresholds during shard
+execution and enforce them after merging. Custom commands retain their existing
+package-manager lifecycle behavior. Presets invoke tools directly rather than
+rewriting shell scripts, which can silently lose arguments or setup hooks.
+
+The native Node preset places reporting options before test paths. Reporter
+arguments appended after paths were ignored in a local Node 26.13.1 check, even
+though the command exited successfully. Coverage collection could not be enabled
+through `NODE_OPTIONS`. The preset therefore supplies the runner's CLI arguments
+directly, retaining a custom command for project-specific orchestration.
+
 ## References
 
 - [Vitest sharding](https://vitest.dev/guide/improving-performance.html#sharding)

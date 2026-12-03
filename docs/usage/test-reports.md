@@ -7,35 +7,79 @@ JSON can supply both detailed test outcomes and coverage. Missing
 requested coverage fails validation; tests remain available for diagnosis.
 The caller's `publish-ci-reports.yml` workflow publishes the collected artifacts once.
 
-## Vitest
+## Engine presets
 
-Use the built-in JSON reporter and the coverage provider already configured by
-the project. For example, a `test:ci` package script can run:
+The default `engine: auto` uses an existing `test:ci` or `lint:ci` script first.
+Otherwise, it selects exactly one declared supported tool. Node's built-in runner
+is recognized from an exact `test: node --test` script. Ambiguous projects fail
+with a request to choose an engine; failed runs never switch engines. Automatic
+selection also rejects project-specific main scripts or hooks instead of silently
+replacing them. Choose an engine explicitly to use native execution, or a custom
+command to retain the project's orchestration.
 
-```sh
-vitest run --reporter=default --reporter=json \
-  --outputFile.json="${CI_REPORTS_DIR:-.reports}/results.json" \
-  --coverage.enabled="${CI_TEST_COVERAGE:-true}" \
-  --coverage.reporter=text --coverage.reportOnFailure=true
+| Action | Presets          | Native reports                            |
+| ------ | ---------------- | ----------------------------------------- |
+| Test   | `vitest`, `jest` | JSON containing test results and coverage |
+| Test   | `node:test`      | JUnit and optional LCOV                   |
+| Lint   | `biome`          | SARIF                                     |
+| Lint   | `eslint`         | ESLint JSON                               |
+
+Presets use the project's installed tools and configuration. They select native
+reporters and output directories, without adding CI scripts, reporter packages or
+report filenames to the consumer workflow. Lint presets fail on warnings. Test
+presets collect coverage only when requested. Project configuration continues to
+own test selection, coverage scope and thresholds, and linter rules.
+
+Call `continuous-integration.yml` with its defaults for automatic selection.
+Select an engine explicitly when needed:
+
+```yaml
+with:
+  test: '{"engine":"vitest"}'
+  lint: '{"engine":"biome"}'
 ```
 
-The JSON contains assertion results and the final Istanbul coverage map.
-Keep coverage inclusion, exclusions and thresholds in the project's Vitest
-configuration. Other runtimes run with `CI_TEST_COVERAGE=false` while retaining
-their detailed tests in the same JSON format.
+Both actions also accept `engine` directly. Native execution arguments are a JSON
+array, for example `test: '{"engine":"node:test","arguments":["src/*.test.cjs"]}'`.
+The Node preset inserts reporting flags before test file arguments. Presets run
+the tool directly; use a custom package script when package-manager setup hooks,
+multiple tools or other orchestration are required.
 
-## Jest
+## Custom commands
 
-Use Jest's built-in JSON output. No extra test reporter package is required:
+An explicit `command` selects a package script and requires `engine: auto`.
+The action does not rewrite it or inject tool-specific flags. It supplies
+`CI_REPORTS_DIR` and `CI_TEST_COVERAGE`, then validates the generated reports.
+For example, `test: '{"command":"test:integration"}'` keeps the project's
+package-manager lifecycle behavior.
 
-```sh
-jest --json --outputFile="${CI_REPORTS_DIR:-.reports}/results.json" \
-  --coverage="${CI_TEST_COVERAGE:-true}" --coverageReporters=text
+Keep reporter configuration in the tool's existing configuration where possible.
+A custom Vitest script can be as short as `vitest run --mode ci`, with reporting
+configured in `vitest.config`:
+
+```js
+import { defineConfig } from "vitest/config";
+
+export default defineConfig(({ mode }) => ({
+  test: {
+    reporters: mode === "ci" ? ["default", "json"] : ["default"],
+    outputFile: {
+      json: `${process.env.CI_REPORTS_DIR || ".reports"}/results.json`,
+    },
+    coverage: {
+      enabled: mode === "ci" && process.env.CI_TEST_COVERAGE !== "false",
+      reporter: ["text"],
+      reportsDirectory: `${process.env.CI_REPORTS_DIR || ".reports"}/coverage`,
+      reportOnFailure: true,
+      // Keep the project's provider, inclusion rules and thresholds here.
+    },
+  },
+}));
 ```
 
-The test action validates the assertions and final coverage map independently
-and retains the native file once. Coverage publication generates only the
-destination's required representation.
+The native JSON includes both assertions and the final coverage map. Commands for
+other runners can emit separate JUnit and LCOV reports. Custom lint commands can
+emit ESLint JSON, SARIF or Checkstyle. Common validates and converts these formats.
 
 ## Vitest shards
 
@@ -60,33 +104,9 @@ Keep reporter-specific `outputFile.json` configuration, since the action adds
 and enforce the original thresholds during merging. The action checks the
 complete shard set and retains failed shard outcomes.
 
-## Other runners
-
-Keep separate native reports when the runner needs them. For `node:test`, a
-`test:ci` script can emit JUnit and LCOV:
-
-```sh
-node $(test "${CI_TEST_COVERAGE:-true}" = true && printf %s --experimental-test-coverage) \
-  --test --test-reporter=spec --test-reporter-destination=stdout \
-  --test-reporter=junit --test-reporter-destination="$CI_REPORTS_DIR/junit.xml" \
-  --test-reporter=lcov --test-reporter-destination="$CI_REPORTS_DIR/lcov.info"
-```
-
-Keep calling `continuous-integration.yml` with its default `test:ci` command.
-No filename settings are required. Coverage can be disabled without removing
-detailed test results. Missing required report kinds and malformed reports fail
-the action; other valid results remain available for diagnosis.
-
-## Lint commands
-
-The lint action discovers supported diagnostics in its fresh `CI_REPORTS_DIR`.
-For example, `lint:ci` can emit ESLint JSON, SARIF or Checkstyle. Configure the
-native reporter in the command, without repeating its output path in the
-workflow. Common owns validation and conversion for all these formats.
-
 ## Report publication
 
 Configure publication destinations and credentials on the outer
 `publish-ci-reports.yml` call. Follow the
-[common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/44d42ca06b9f722d8ab79af4f588f30ad1e16bc5/docs/usage/ci-reports.md#consumer-workflow)
+[common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/feat/native-github-coverage/.github/workflows/publish-ci-reports.md#consumer-workflow)
 for the caller workflow, permissions and separate completion gate.

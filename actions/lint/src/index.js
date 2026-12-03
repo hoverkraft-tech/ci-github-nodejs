@@ -1,1 +1,4 @@
-module.exports = require("./ReportDefinition.cjs");
+module.exports = {
+  ...require("./ReportDefinition.cjs"),
+  ...require("./LintCommand.cjs"),
+};

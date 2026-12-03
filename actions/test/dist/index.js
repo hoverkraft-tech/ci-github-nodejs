@@ -4,7 +4,10 @@
 /***/ 105:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
-module.exports = __nccwpck_require__(41);
+module.exports = {
+  ...__nccwpck_require__(41),
+  ...__nccwpck_require__(695),
+};
 
 
 /***/ }),
@@ -99,6 +102,185 @@ const ReportDefinition = {
 module.exports = { ReportDefinition };
 
 
+/***/ }),
+
+/***/ 695:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+const fs = __nccwpck_require__(24);
+const path = __nccwpck_require__(760);
+const { Vitest } = __nccwpck_require__(584);
+const { Jest } = __nccwpck_require__(569);
+const { NodeTest } = __nccwpck_require__(251);
+
+const TestCommand = {
+  create({
+    engine = "auto",
+    command = "",
+    project,
+    runScriptCommand,
+    execCommand,
+    args = [],
+    ...report
+  }) {
+    if (!["auto", "vitest", "jest", "node:test"].includes(engine)) {
+      throw new Error(`Unknown test engine: ${engine}.`);
+    }
+    if (command && (!command.trim() || engine !== "auto")) {
+      throw new Error(
+        "Use either an engine preset or a nonempty custom command.",
+      );
+    }
+    if (engine === "auto" && !command) {
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(project, "package.json"), "utf8"),
+      );
+      command = manifest.scripts?.["test:ci"] ? "test:ci" : "";
+      if (!command) engine = TestCommand.detect(manifest);
+    }
+    if (command) {
+      return {
+        command: runScriptCommand,
+        args: [
+          command,
+          ...(runScriptCommand === "npm run" && args.length ? ["--"] : []),
+          ...args,
+        ],
+      };
+    }
+    if ((report.shard || report.merge) && engine !== "vitest") {
+      throw new Error(
+        "Native shard orchestration requires the Vitest preset or a custom command.",
+      );
+    }
+    const preset = { vitest: Vitest, jest: Jest, "node:test": NodeTest }[
+      engine
+    ];
+    const options = preset.arguments(report);
+    return engine === "node:test"
+      ? { command: "node", args: [...options, ...args] }
+      : { command: execCommand, args: [engine, ...options, ...args] };
+  },
+
+  detect(manifest) {
+    const dependencies = {
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+    };
+    const engines = ["vitest", "jest"].filter((name) =>
+      Object.hasOwn(dependencies, name),
+    );
+    if (manifest.scripts?.test?.trim() === "node --test")
+      engines.push("node:test");
+    if (engines.length !== 1) {
+      throw new Error(
+        "Cannot select one test engine. Set engine explicitly or provide a custom command that writes reports to CI_REPORTS_DIR.",
+      );
+    }
+    const scripts = manifest.scripts || {};
+    const defaults = {
+      vitest: ["vitest", "vitest run"],
+      jest: ["jest"],
+      "node:test": ["node --test"],
+    };
+    if (
+      scripts.pretest ||
+      scripts.posttest ||
+      (scripts.test && !defaults[engines[0]].includes(scripts.test.trim()))
+    ) {
+      throw new Error(
+        "Project-specific test scripts or hooks require an explicit engine choice or a custom command; automatic selection cannot replace them.",
+      );
+    }
+    return engines[0];
+  },
+};
+
+module.exports = { TestCommand };
+
+
+/***/ }),
+
+/***/ 569:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+const path = __nccwpck_require__(760);
+
+const Jest = {
+  arguments({ directory, coverage }) {
+    return [
+      "--ci",
+      "--json",
+      `--outputFile=${path.join(directory, "results.json")}`,
+      `--coverage=${coverage}`,
+      "--coverageReporters=text",
+      `--coverageDirectory=${path.join(directory, "coverage")}`,
+    ];
+  },
+};
+
+module.exports = { Jest };
+
+
+/***/ }),
+
+/***/ 251:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+const path = __nccwpck_require__(760);
+
+const NodeTest = {
+  arguments({ directory, coverage }) {
+    return [
+      "--test",
+      "--test-reporter=spec",
+      "--test-reporter-destination=stdout",
+      "--test-reporter=junit",
+      `--test-reporter-destination=${path.join(directory, "junit.xml")}`,
+      ...(coverage
+        ? [
+            "--experimental-test-coverage",
+            "--test-reporter=lcov",
+            `--test-reporter-destination=${path.join(directory, "lcov.info")}`,
+          ]
+        : []),
+    ];
+  },
+};
+
+module.exports = { NodeTest };
+
+
+/***/ }),
+
+/***/ 584:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+const path = __nccwpck_require__(760);
+
+const Vitest = {
+  arguments({ directory, coverage, shard, merge }) {
+    return [
+      "run",
+      "--reporter=default",
+      ...(!shard
+        ? [
+            "--reporter=json",
+            `--outputFile.json=${path.join(directory, "results.json")}`,
+          ]
+        : []),
+      `--coverage.enabled=${coverage}`,
+      "--coverage.reporter=text",
+      ...(merge ? ["--coverage.reporter=lcovonly"] : []),
+      `--coverage.reportsDirectory=${path.join(directory, "coverage")}`,
+      "--coverage.reportOnFailure=true",
+    ];
+  },
+};
+
+module.exports = { Vitest };
+
+
 /***/ })
 
 /******/ 	});
@@ -141,7 +323,7 @@ module.exports = { ReportDefinition };
 /******/ 	
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
-/******/ 	// This entry module used 'module' so it can't be inlined
+/******/ 	// This entry module is referenced by other modules so it can't be inlined
 /******/ 	var __webpack_exports__ = __nccwpck_require__(105);
 /******/ 	module.exports = __webpack_exports__;
 /******/ 	

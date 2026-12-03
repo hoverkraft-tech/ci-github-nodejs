@@ -34,7 +34,7 @@ Action to detect the package manager used. Supports Yarn, pnpm, and npm
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/get-package-manager@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+- uses: hoverkraft-tech/ci-github-nodejs/actions/get-package-manager@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
   with:
     # Working directory where the dependencies are installed.
     # Can be absolute or relative to the repository root.
@@ -69,6 +69,7 @@ Action to detect the package manager used. Supports Yarn, pnpm, and npm
 | **`cache-dependency-path`** | The path to the dependency file for cache management.                                               |
 | **`install-command`**       | The command to install dependencies.                                                                |
 | **`run-script-command`**    | The command to run a script in the package.json file.                                               |
+| **`exec-command`**          | Command to run a locally installed binary without downloading a missing package.                    |
 | **`pack-command`**          | Bash command to pack prepared files without lifecycle scripts using npm, pnpm or Yarn Classic.      |
 |                             | Set PACK_DESTINATION to an existing absolute output directory before executing the command.         |
 |                             | Configure the project's package manager first; this command does not install dependencies or build. |
