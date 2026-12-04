@@ -9,7 +9,7 @@
 # ```yaml
 # with:
 #   test: '{"engine":"vitest"}'
-#   lint: '{"engine":"biome"}'
+#   lint: '{"engines":["biome","astro"],"command":"humanize:check"}'
 # ```
 #
 # Presets use installed tools and project configuration. For custom orchestration,
@@ -19,7 +19,7 @@
 # Missing or malformed required reports fail the producer; available reports are
 # retained after failures. Callers do not configure report filenames or artifact lists.
 #
-# See the [lint action](../../actions/lint/README.md#engine-presets) for Biome, ESLint
+# See the [lint action](../../actions/lint/README.md#engine-presets) for Biome, ESLint and Astro
 # and custom diagnostics, and the [test action](../../actions/test/README.md#engine-presets)
 # for Vitest, Jest, Node's runner, custom reporter configuration and Vitest shards.
 # Both actions also accept `engine`, `command` and a JSON array of `arguments` directly.
@@ -112,7 +112,7 @@ on:
         default: true
       lint:
         description: |-
-          Lint options: engine (`auto`, `biome` or `eslint`), optional custom command and arguments. Auto prefers lint:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Empty disables lint.
+          Lint options: engines (array of `biome`, `eslint` or `astro`; `auto` alone by default), optional custom command and arguments. Explicit presets run alongside the custom command. Arguments require one check. Auto prefers lint:ci, otherwise selects one declared engine. Each check owns its fresh native reports. Empty disables lint.
         type: string
         required: false
         default: "true"
@@ -573,12 +573,13 @@ jobs:
             const enabled = process.env.CHECKS === 'true' && !['','false','null'].includes(raw);
             if (enabled && raw !== 'true') {
               const options = JSON.parse(raw);
-              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['engine','command','arguments','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
-              const {arguments: args = [], ...strings} = options;
+              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['engines','command','arguments','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
+              const {arguments: args = [], engines = ['auto'], ...strings} = options;
               for (const value of Object.values(strings)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
               if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('lint.arguments must be an array of strings without null bytes.');
-              if (!['auto','biome','eslint'].includes(options.engine ?? 'auto')) throw new Error('Unknown lint engine.');
-              if (options.engine && options.engine !== 'auto' && options.command) throw new Error('Use either a lint engine or a custom command.');
+              if (!Array.isArray(engines) || engines.some(engine => !['auto','biome','eslint','astro'].includes(engine)) || new Set(engines).size !== engines.length || (engines.includes('auto') && engines.length !== 1)) throw new Error('Invalid lint engines.');
+              if (!engines.length && !options.command) throw new Error('At least one lint check is required.');
+              if (args.length && !engines.includes('auto') && engines.length + Number(Boolean(options.command)) !== 1) throw new Error('arguments require exactly one lint check.');
             }
             core.setOutput('lint-enabled', enabled);
 
@@ -676,7 +677,7 @@ jobs:
               }
             }
 
-            core.setOutput('engine', lintOptions.engine || 'auto');
+            core.setOutput('engines', lintOptions.engines || ['auto']);
             core.setOutput('command', lintOptions.command || '');
             core.setOutput('arguments', lintOptions.arguments || []);
 
@@ -690,7 +691,7 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ steps.preparel-lint-options.outputs.command }}
-          engine: ${{ steps.preparel-lint-options.outputs.engine }}
+          engines: ${{ steps.preparel-lint-options.outputs.engines }}
           arguments: ${{ steps.preparel-lint-options.outputs.arguments }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
           source-sha: ${{ steps.preparel-lint-options.outputs.source-sha }}

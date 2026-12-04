@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 const require = createRequire(import.meta.url);
 const { TestCommand } = require("../../actions/test/src/TestCommand.cjs");
@@ -28,6 +29,7 @@ const execute = (invocation, project) => {
   const env = {
     ...process.env,
     CI: "true",
+    ASTRO_TELEMETRY_DISABLED: "1",
     npm_config_cache: path.join(project, ".npm-cache"),
   };
   delete env.NODE_TEST_CONTEXT;
@@ -136,17 +138,18 @@ describe("native engine presets", () => {
       });
       const directory = path.join(project, "reports with spaces");
       fs.mkdirSync(directory);
-      const invocation = LintCommand.create({
+      const [invocation] = LintCommand.create({
         project,
         directory,
         execCommand,
       });
+      fs.mkdirSync(invocation.directory, { recursive: true });
       // Act
       const result = execute(invocation, project);
       // Assert
       assert.equal(result.status, 1, result.stdout + result.stderr);
       const report = JSON.parse(
-        fs.readFileSync(path.join(directory, file), "utf8"),
+        fs.readFileSync(path.join(invocation.directory, file), "utf8"),
       );
       const findings =
         engine === "biome"
@@ -155,4 +158,27 @@ describe("native engine presets", () => {
       assert.ok(findings.some((finding) => /debugger/i.test(finding.ruleId)));
     });
   }
+  it("astro retains a native diagnostic for normalization and fails on invalid types", (t) => {
+    const project = fixture(t, {
+      "package.json": JSON.stringify({
+        private: true,
+        type: "module",
+        devDependencies: { astro: "*", "@astrojs/check": "*", typescript: "*" },
+      }),
+      "tsconfig.json": JSON.stringify({ extends: "astro/tsconfigs/strict" }),
+      "source.astro": "---\nconst value: string = 42;\n---\n<p>{value}</p>\n",
+    });
+    const [invocation] = LintCommand.create({
+      project,
+      directory: path.join(project, "reports"),
+      execCommand,
+    });
+    const result = execute(invocation, project);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(
+      stripVTControlCharacters(result.stdout),
+      /source\.astro:\d+:\d+ - error/,
+    );
+    assert.match(result.stdout, /not assignable to type/);
+  });
 });

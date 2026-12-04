@@ -56,15 +56,28 @@ test("lint configuration rejects ambiguous options and respects disabled checks"
       false,
     );
   }
-  assert.equal(
-    (
-      await runScript("prepare", "lint-options", {
+  const selected = await runScript("prepare", "lint-options", {
+    CHECKS: "true",
+    LINT_INPUT: JSON.stringify({
+      engines: ["biome", "astro"],
+      command: "humanize:check",
+    }),
+  });
+  assert.equal(selected.outputs["lint-enabled"], true);
+  for (const options of [
+    { engines: ["auto", "biome"] },
+    { engines: ["astro", "astro"] },
+    { engines: [] },
+    { engines: ["biome", "astro"], arguments: ["."] },
+  ]) {
+    await assert.rejects(
+      runScript("prepare", "lint-options", {
         CHECKS: "true",
-        LINT_INPUT: '{"command":"lint:custom"}',
-      })
-    ).outputs["lint-enabled"],
-    true,
-  );
+        LINT_INPUT: JSON.stringify(options),
+      }),
+      /Invalid lint engines|At least one lint check|arguments require exactly one/,
+    );
+  }
   await assert.rejects(
     runScript("prepare", "lint-options", {
       CHECKS: "true",

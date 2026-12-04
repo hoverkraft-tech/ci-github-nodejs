@@ -8,10 +8,15 @@ test("lint definitions retain lint-only selectors and map the measured project",
     workspace: "/checkout",
     directory: "/checkout/api",
     runtime: "v24",
+    checks: ["biome", "astro", "command"],
   };
   const definition = ReportDefinition.create(input);
   assert.equal(definition.project, "api");
-  assert.deepEqual(definition.reports, [{ kind: "lint" }]);
+  assert.deepEqual(definition.reports, [
+    { kind: "lint", pattern: "biome/**/*" },
+    { kind: "lint", pattern: "astro/**/*" },
+    { kind: "lint", pattern: "command/**/*" },
+  ]);
   assert.throws(
     () => ReportDefinition.create({ ...input, directory: "/image/app" }),
     /source-sha and source-prefix/,

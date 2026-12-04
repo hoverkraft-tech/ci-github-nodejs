@@ -2,7 +2,15 @@ const path = require("node:path");
 
 /** Build the producer contract before any project check executes. */
 const ReportDefinition = {
-  create({ workspace, directory, runtime, sourceSha, sourcePrefix, mapping }) {
+  create({
+    workspace,
+    directory,
+    runtime,
+    sourceSha,
+    sourcePrefix,
+    mapping,
+    checks,
+  }) {
     const relative = path
       .relative(workspace, directory)
       .split(path.sep)
@@ -25,7 +33,10 @@ const ReportDefinition = {
       name: "Node.js lint",
       project,
       variant: { runtime },
-      reports: [{ kind: "lint" }],
+      reports: checks.map((check) => ({
+        kind: "lint",
+        pattern: `${check}/**/*`,
+      })),
       "path-mapping": mappings,
       ...(sourceSha ? { source: { sha: sourceSha } } : {}),
     };

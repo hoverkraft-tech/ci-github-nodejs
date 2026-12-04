@@ -4,33 +4,34 @@ description: |
 
   ### Engine presets
 
-  The default `engine: auto` uses an existing `lint:ci` script first. Otherwise, it
-  selects exactly one declared Biome or ESLint dependency. Ambiguous projects and
-  project-specific lint scripts or hooks require an explicit engine or command.
-  Failed runs never switch engines.
+  The default `engines: '["auto"]'` uses an existing `lint:ci` script first.
+  Otherwise, it selects one declared Biome, ESLint or Astro check dependency.
+  Project-specific scripts and hooks require an explicit choice.
 
-  | Preset   | Native reports |
-  | -------- | -------------- |
-  | `biome`  | SARIF          |
-  | `eslint` | ESLint JSON    |
+  Select multiple presets with `engines: '["biome","astro"]'`. An optional
+  `command` adds a package script after those presets. A command with the default
+  auto selection runs only that script. Every selected check runs even after an
+  earlier failure; the action fails if any check fails.
 
-  Presets run installed tools with native reporting and fail on warnings. They
-  require no additional CI script or reporter package. Project configuration owns
-  linter rules. Native arguments are a JSON array, for example `arguments: '["src"]'`;
-  presets check the current directory when omitted.
+  | Preset   | Native reports    |
+  | -------- | ----------------- |
+  | `biome`  | SARIF             |
+  | `eslint` | ESLint JSON       |
+  | `astro`  | Astro diagnostics |
+
+  Presets use installed tools, project configuration and native reporting options.
+  They fail on warnings. Native `arguments` are a JSON array and apply only when
+  exactly one check is selected; configure multiple tools through their own files.
 
   ### Custom commands and native reports
 
-  An explicit `command` selects a package script and requires `engine: auto`.
-  Use it for multiple tools or setup hooks. The action preserves package-manager
-  lifecycle behavior and does not inject tool-specific reporting flags.
+  `command` names an npm/pnpm/Yarn script and preserves package-manager lifecycle
+  hooks. Each check receives its own fresh CI_REPORTS_DIR. Custom commands write
+  supported ESLint JSON, SARIF or Checkstyle there, including subdirectories.
 
-  Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
-  required reports there; stale files in the project cannot satisfy the contract.
-  Missing or malformed reports fail even after a successful command. Available
-  diagnostics are retained after failures. Custom lint commands can emit ESLint JSON,
-  SARIF or Checkstyle. Reports are discovered automatically, including subdirectories,
-  then Common validates and converts them. No report filenames need declaring.
+  Common discovers and validates each check's reports separately. Missing or
+  malformed reports fail the action, even when another check produced valid reports.
+  Available diagnostics are retained after failures. No report filenames need declaring.
 
   ### Report publication
 
@@ -60,16 +61,16 @@ inputs:
     description: "Whether running in container mode (skips checkout and node setup)"
     required: false
     default: "false"
-  engine:
-    description: Lint preset, `auto`, `biome` or `eslint`. Presets configure reports without a lint:ci script. An explicit command requires auto.
-    default: "auto"
+  engines:
+    description: JSON array of lint presets, `biome`, `eslint` or `astro`. Use `auto` alone for automatic selection. Explicit presets run alongside an optional custom command.
+    default: '["auto"]'
   command:
     description: |-
-      Optional npm/pnpm/Yarn script replacing preset execution. The script writes supported native diagnostics under CI_REPORTS_DIR. Automatic selection prefers an existing lint:ci script, preserving project checks and package-manager lifecycle behavior.
+      Optional npm/pnpm/Yarn script. It runs after explicit presets, or alone with auto. The script writes supported native diagnostics under its CI_REPORTS_DIR.
     required: false
     default: ""
   arguments:
-    description: JSON array of native preset arguments or custom package-script arguments. Presets check the current directory when omitted.
+    description: JSON array of native preset or package-script arguments. Requires exactly one check. Biome and ESLint check the current directory when omitted.
     default: "[]"
   path-mapping:
     description: |-
@@ -111,7 +112,8 @@ runs:
       uses: $/actions/get-package-manager
       with:
         working-directory: ${{ steps.working-directory.outputs.absolute-path }}
-    - id: definition
+    # jscpd:ignore-end
+    - id: prepare-reports
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         NODE_ACTION_PATH: ${{ github.action_path }}
@@ -119,76 +121,43 @@ runs:
         SOURCE_SHA: ${{ inputs.source-sha }}
         SOURCE_PREFIX: ${{ inputs.source-prefix }}
         PATH_MAPPING: ${{ inputs.path-mapping }}
-      with:
-        script: |
-          const { ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
-          const runtime = await exec.getExecOutput('node', ['--version'], {silent: true});
-          core.setOutput('definition', ReportDefinition.create({
-            workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
-            runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
-            mapping: process.env.PATH_MAPPING
-          }));
-    - id: prepare-reports
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        LINT_ENGINES: ${{ inputs.engines }}
+        LINT_ARGUMENTS: ${{ inputs.arguments }}
+        LINT_COMMAND: ${{ inputs.command }}
+        EXEC_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.exec-command || steps.setup-node.outputs.exec-command }}
+        RUN_SCRIPT_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.run-script-command || steps.setup-node.outputs.run-script-command }}
       with:
         script: |
           const fs = require('node:fs');
           const path = require('node:path');
-          core.setOutput('report-directory', fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'ci-reports-')));
-          core.setOutput('definition', process.env.REPORT_DEFINITION);
-      env:
-        REPORT_DEFINITION: ${{ steps.definition.outputs.definition }}
-    # jscpd:ignore-end
+          const { LintCommand, ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
+          const directory = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'ci-reports-'));
+          const commands = LintCommand.create({
+            engines: JSON.parse(process.env.LINT_ENGINES), command: process.env.LINT_COMMAND,
+            project: process.env.WORKING_DIRECTORY, runScriptCommand: process.env.RUN_SCRIPT_COMMAND,
+            execCommand: process.env.EXEC_COMMAND, directory, args: JSON.parse(process.env.LINT_ARGUMENTS)
+          });
+          const runtime = await exec.getExecOutput('node', ['--version'], { silent: true });
+          core.setOutput('report-directory', directory);
+          core.setOutput('commands', commands);
+          core.setOutput('definition', ReportDefinition.create({
+            workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
+            runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
+            mapping: process.env.PATH_MAPPING, checks: commands.map(command => command.id)
+          }));
 
     - id: run-lint
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      # jscpd:ignore-start
       env:
         NODE_ACTION_PATH: ${{ github.action_path }}
-        LINT_ENGINE: ${{ inputs.engine }}
-        LINT_ARGUMENTS: ${{ inputs.arguments }}
-        EXEC_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.exec-command || steps.setup-node.outputs.exec-command }}
-        RUN_LINT_COMMAND: ${{ inputs.container == 'true' &&
-          steps.get-package-manager.outputs.run-script-command ||
-          steps.setup-node.outputs.run-script-command }}
-        WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
-        LINT_COMMAND: ${{ inputs.command }}
-        CI_REPORTS_DIR: ${{ steps.prepare-reports.outputs.report-directory }}
-      # jscpd:ignore-end
+        LINT_COMMANDS: ${{ steps.prepare-reports.outputs.commands }}
       with:
         script: |
-          const workingDirectory = process.env.WORKING_DIRECTORY;
-          core.debug(`Running in working directory: ${workingDirectory}`);
-          process.chdir(workingDirectory);
+          const { LintExecution } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
+          const exitCode = await new LintExecution(exec, core).run(JSON.parse(process.env.LINT_COMMANDS));
+          core.setOutput('lint-exit-code', exitCode);
+          if (exitCode !== 0) core.setFailed('One or more lint checks failed.');
 
-          const runScriptCommand = process.env.RUN_LINT_COMMAND;
-          const { LintCommand } = require(`${process.env.NODE_ACTION_PATH}/dist/index.js`);
-          const args = JSON.parse(process.env.LINT_ARGUMENTS || '[]');
-          if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) {
-            throw new Error('arguments must be a JSON array of strings without null bytes.');
-          }
-          const invocation = LintCommand.create({
-            engine: process.env.LINT_ENGINE, command: process.env.LINT_COMMAND,
-            project: workingDirectory, runScriptCommand, execCommand: process.env.EXEC_COMMAND,
-            directory: process.env.CI_REPORTS_DIR, args
-          });
-          core.info(`👕 Running lint: ${invocation.command} ${invocation.args.join(' ')}`);
-
-          try {
-            const exitCode = await exec.exec(invocation.command, invocation.args, {
-              cwd: workingDirectory,
-              ignoreReturnCode: true
-            });
-
-            core.setOutput('lint-exit-code', exitCode);
-
-            if (exitCode !== 0) {
-              core.setFailed(`Linting failed with exit code ${exitCode}`);
-            }
-          } catch (error) {
-            core.setOutput('lint-exit-code', 1);
-            core.setFailed(`Linting error: ${error.message}`);
-          }
     - id: reports
       name: Prepare and retain reports
       if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
