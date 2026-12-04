@@ -1,19 +1,40 @@
 # Workflow to run Node.js checks, builds and package validation.
-
-# Report artifacts
-
-# Commands write supported native outputs into CI_REPORTS_DIR.
-# The language actions discover report files automatically. Callers configure
-# commands, not filenames. See [native test reports](../../docs/usage/test-reports.md).
-# The lint and test actions validate these outputs and upload report artifacts.
-# Test actions merge shards natively; their coverage output remains separate.
-# Producer calls require actions: read and contents: read.
-
-# The caller publishes those artifacts once with `publish-ci-reports.yml`.
-# See the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow).
-
+#
+# ### Lint and test commands
+#
+# Use the workflow defaults for automatic engine selection. An existing `lint:ci`
+# or `test:ci` script takes precedence. Otherwise, the actions select an unambiguous
+# supported engine and configure native reports. Choose an engine explicitly when needed:
+#
+# ```yaml
+# with:
+#   test: '{"engine":"vitest"}'
+#   lint: '{"engine":"biome"}'
+# ```
+#
+# Presets use installed tools and project configuration. For custom orchestration,
+# select a package script, for example `test: '{"command":"test:integration"}'`.
+# Commands write supported native outputs into `CI_REPORTS_DIR` and test commands
+# honor `CI_TEST_COVERAGE`. The actions discover and validate reports automatically.
+# Missing or malformed required reports fail the producer; available reports are
+# retained after failures. Callers do not configure report filenames or artifact lists.
+#
+# See the [lint action](../../actions/lint/README.md#engine-presets) for Biome, ESLint
+# and custom diagnostics, and the [test action](../../actions/test/README.md#engine-presets)
+# for Vitest, Jest, Node's runner, custom reporter configuration and Vitest shards.
+# Both actions also accept `engine`, `command` and a JSON array of `arguments` directly.
+#
+# ### Report publication
+#
+# Producer calls require `actions: read` and `contents: read`. Lint and test actions
+# upload validated artifacts; the caller publishes them once with Common's
+# `publish-ci-reports.yml` after all checks. Configure publication destinations,
+# write permissions and provider credentials only on that outer call.
+# Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
+# for the caller workflow, permissions and separate completion gate.
+#
 # Prebuilt CI containers must include Git. They require a checkout for source verification and
-# test.source-sha plus test.source-prefix identifying the tested source.
+# `test.source-sha` plus `test.source-prefix` identifying the tested source.
 
 name: Node.js Continuous Integration
 

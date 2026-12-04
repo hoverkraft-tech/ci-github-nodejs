@@ -22,4 +22,7 @@ discovers bundled actions, runs `check:dist` and tests isolated bundles on a hos
 and in a Node.js container. The package-owned scripts remain available locally.
 Dedicated lint and test workflows verify actual native report retention.
 The outer `publish-ci-reports.yml` workflow handles publication.
-See the [consumer guide](../usage/test-reports.md) for report generation.
+See the [lint action](../../actions/lint/README.md) and
+[test action](../../actions/test/README.md) for report generation, and the
+[continuous integration workflow](../../.github/workflows/continuous-integration.md#report-publication)
+for publication.

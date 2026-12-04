@@ -2,22 +2,99 @@ name: "Test"
 description: |
   Run a native test preset or a project command and validate its reports before publication.
 
-  engine: auto uses test:ci when present, otherwise selects one declared Vitest or
-  Jest dependency, or an exact node --test script. Ambiguous projects require an
-  explicit engine or command. Project-specific test scripts or hooks also require
-  an explicit choice. Presets run the installed tool with native reporting;
-  project configuration still owns test selection and coverage thresholds.
-  Use command for package scripts with setup hooks or other project-specific behavior.
+  ### Engine presets
+
+  The default `engine: auto` uses an existing `test:ci` script first. Otherwise, it
+  selects exactly one declared Vitest or Jest dependency, or recognizes Node's
+  built-in runner from an exact `test: node --test` script. Ambiguous projects and
+  project-specific scripts or hooks require an explicit engine or command.
+  Failed runs never switch engines.
+
+  | Preset           | Native reports                            |
+  | ---------------- | ----------------------------------------- |
+  | `vitest`, `jest` | JSON containing test results and coverage |
+  | `node:test`      | JUnit and optional LCOV                   |
+
+  Presets use installed tools and project configuration, selecting native reporters
+  and output directories. They require no additional CI script or reporter package.
+  Project configuration owns test selection, coverage scope and thresholds.
+  Coverage is collected only when requested. Native execution arguments are a JSON
+  array, for example `arguments: '["src/*.test.cjs"]'`. The Node preset inserts
+  reporting flags before test file arguments.
+
+  ### Custom commands and native reports
+
+  An explicit `command` selects a package script and requires `engine: auto`.
+  Use it for setup hooks, multiple tools or project-specific orchestration. The
+  action preserves package-manager lifecycle behavior and does not inject
+  tool-specific reporting flags.
 
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
   Missing or malformed reports fail even after a successful command. Available
-  diagnostics are retained after failures. Call common publish-ci-reports once after all checks.
-  Producer jobs require actions: read and contents: read, with source checked out and Git available (including in CI containers).
-  CI_TEST_COVERAGE indicates whether to instrument tests. Supported native outputs
-  are discovered automatically, including combined Vitest/Jest JSON and separate
-  JUnit and LCOV reports. No report filenames need declaring.
-  See the [native test report guide](../../docs/usage/test-reports.md) for runner and shard configuration.
+  diagnostics are retained after failures. `CI_TEST_COVERAGE` indicates whether to
+  instrument tests. Supported native outputs are discovered automatically, including
+  subdirectories, combined Vitest/Jest JSON and separate JUnit and LCOV reports.
+  Missing requested coverage fails validation; test results remain available.
+  No report filenames need declaring.
+
+  Keep reporter configuration in the tool's existing configuration where possible.
+  For example, `command: test:integration` can run `vitest run --mode ci`, with
+  reporting configured in `vitest.config`:
+
+  ```js
+  import { defineConfig } from "vitest/config";
+
+  export default defineConfig(({ mode }) => ({
+    test: {
+      reporters: mode === "ci" ? ["default", "json"] : ["default"],
+      outputFile: {
+        json: `${process.env.CI_REPORTS_DIR || ".reports"}/results.json`,
+      },
+      coverage: {
+        enabled: mode === "ci" && process.env.CI_TEST_COVERAGE !== "false",
+        reporter: ["text"],
+        reportsDirectory: `${process.env.CI_REPORTS_DIR || ".reports"}/coverage`,
+        reportOnFailure: true,
+        // Keep the project's provider, inclusion rules and thresholds here.
+      },
+    },
+  }));
+  ```
+
+  The native JSON includes both assertions and the final coverage map. Commands for
+  other runners can emit separate JUnit and LCOV reports. Common validates and
+  converts these formats.
+
+  ### Vitest shards
+
+  The action sets `CI_TEST_SHARD` during shard execution and `CI_TEST_MERGE=true`
+  during native merging. Vitest's merge lifecycle emits JSON before merging
+  coverage. Custom commands must enable a separate coverage reporter for that final
+  invocation; the Vitest preset configures it automatically:
+
+  ```js
+  coverage: {
+    enabled: process.env.CI_TEST_COVERAGE !== "false",
+    reporter: process.env.CI_TEST_MERGE === "true"
+      ? ["text", "lcovonly"]
+      : ["text"],
+    reportsDirectory: `${process.env.CI_REPORTS_DIR || ".reports"}/coverage`,
+    reportOnFailure: true,
+  }
+  ```
+
+  Merged test results and coverage are discovered independently. Keep reporter-specific
+  `outputFile.json` configuration, since the action adds `outputFile.blob` for shards.
+  Defer coverage thresholds during shard execution and enforce the original thresholds
+  during merging. The action checks the complete shard set and retains failed outcomes.
+
+  ### Report publication
+
+  Producer jobs require `actions: read` and `contents: read`, with source checked out
+  and Git available, including in CI containers. Publish the artifacts once from the
+  outer workflow. See [continuous integration](../../.github/workflows/continuous-integration.md#report-publication)
+  for publication and the separate completion gate.
 author: hoverkraft
 branding:
   icon: check-square

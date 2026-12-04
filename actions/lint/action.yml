@@ -2,17 +2,42 @@ name: "Lint"
 description: |
   Run a native lint preset or a project command and validate its reports before publication.
 
-  engine: auto uses lint:ci when present, otherwise selects one declared Biome or
-  ESLint dependency. Ambiguous projects and project-specific lint scripts or hooks
-  require an explicit engine or command.
-  Presets run the installed tool with native reporting and fail on warnings.
-  Project configuration owns linter rules. Use command for multiple tools or setup hooks.
+  ### Engine presets
+
+  The default `engine: auto` uses an existing `lint:ci` script first. Otherwise, it
+  selects exactly one declared Biome or ESLint dependency. Ambiguous projects and
+  project-specific lint scripts or hooks require an explicit engine or command.
+  Failed runs never switch engines.
+
+  | Preset   | Native reports |
+  | -------- | -------------- |
+  | `biome`  | SARIF          |
+  | `eslint` | ESLint JSON    |
+
+  Presets run installed tools with native reporting and fail on warnings. They
+  require no additional CI script or reporter package. Project configuration owns
+  linter rules. Native arguments are a JSON array, for example `arguments: '["src"]'`;
+  presets check the current directory when omitted.
+
+  ### Custom commands and native reports
+
+  An explicit `command` selects a package script and requires `engine: auto`.
+  Use it for multiple tools or setup hooks. The action preserves package-manager
+  lifecycle behavior and does not inject tool-specific reporting flags.
 
   Commands receive CI_REPORTS_DIR, a fresh directory for this execution. Write
   required reports there; stale files in the project cannot satisfy the contract.
   Missing or malformed reports fail even after a successful command. Available
-  diagnostics are retained after failures. Call common publish-ci-reports once after all checks.
-  Producer jobs require actions: read and contents: read, with source checked out and Git available (including in CI containers).
+  diagnostics are retained after failures. Custom lint commands can emit ESLint JSON,
+  SARIF or Checkstyle. Reports are discovered automatically, including subdirectories,
+  then Common validates and converts them. No report filenames need declaring.
+
+  ### Report publication
+
+  Producer jobs require `actions: read` and `contents: read`, with source checked out
+  and Git available, including in CI containers. Publish the artifacts once from the
+  outer workflow. See [continuous integration](../../.github/workflows/continuous-integration.md#report-publication)
+  for publication and the separate completion gate.
 author: hoverkraft
 branding:
   icon: check-circle
