@@ -1,9 +1,14 @@
-# Workflow to performs continuous integration steps against a Node.js project:
+# Workflow to run Node.js checks, builds and package validation.
 #
-# - CodeQL analysis
-# - Linting
-# - Build
-# - Test
+# ### Report publication
+#
+# Producer calls require `actions: read` and `contents: read`. Lint and test actions
+# upload validated artifacts; the caller publishes them once with Common's
+# `publish-ci-reports.yml` after all checks. Configure publication destinations,
+# write permissions and provider credentials only on that outer call.
+# Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
+# for the caller workflow, permissions and separate completion gate.
+#
 
 name: Node.js Continuous Integration
 
@@ -26,6 +31,10 @@ on:
         required: false
       build:
         description: |
+          Defaults to auto: run the build script when declared. Explicit commands remain required.
+          Action packages upload successful builds before verifying committed dist/ and testing
+          the bundle in isolation. Configure Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
+          to commit output for allowed dependency PRs; no separate rebuild workflow is needed.
           Build parameters. Accepts newline-separated commands, a JSON array, or a JSON object.
           An empty or whitespace-only string skips the build job; tests and optional packaging can run without it.
           For string, provide a list of commands to run during the build step, one per line.
@@ -53,7 +62,7 @@ on:
           ```
         type: string
         required: false
-        default: "build"
+        default: "auto"
       package:
         description: |
           Create and validate public npm packages from the checked-out source and build output.
@@ -81,21 +90,19 @@ on:
         default: true
       lint:
         description: |
-          Whether to enable linting.
-          Set to `null` or empty to disable.
-          Accepts a JSON object for lint options. See [lint action](../../actions/lint/README.md).
-          It should generate lint reports in standard formats.
+          Lint options as JSON: engines (`biome`, `eslint`, `astro`), command and arguments.
+          Auto skips packages without lint scripts or tools. True requires lint; empty disables it.
+          Auto prefers lint:ci, otherwise selects one unambiguous declared engine. Explicit presets
+          can accompany a custom command. Arguments require exactly one check.
 
-          Example:
-
-          ```json:package.json
-          {
-            "lint:ci": "eslint . --output-file eslint-report.json --format json"
-          }
-          ```
+          Example: `{"engines":["biome","astro"],"command":"humanize:check"}`.
+          Presets configure native reports. Custom scripts write supported diagnostics into their
+          CI_REPORTS_DIR; missing or malformed reports fail the producer. Available reports are
+          retained after failures, without configuring report filenames or artifact lists.
+          See the [lint action inputs](../../actions/lint/README.md#inputs) for engine behavior.
         type: string
         required: false
-        default: "true"
+        default: "auto"
       code-ql:
         description: |
           CodeQL analysis language, or a JSON object with `languages` and optional `config-file`.
@@ -126,45 +133,28 @@ on:
         default: true
       test:
         description: |
-          Whether to enable testing.
-          Set to `null` or empty to disable.
-          Accepts a JSON object for test options. See [test action](../../actions/test/README.md).
-          If coverage is enabled, it should generate test and coverage reports in standard formats.
-          Optional `arguments` is a JSON array passed to the package script without shell expansion.
-          Set `shards` to an integer from 2 to 256 to enable Vitest blob sharding (default: 1).
-          Only tests are replicated; shards run with fail-fast disabled and concurrency limited to their count.
-          A single merge job validates every payload and publishes final reports, even after test failures.
-          `merge-command` defaults to `command`; use a separate package script when reporter settings differ.
-          Sharding owns --shard, --merge-reports and --outputFile.blob; do not put these in package scripts or arguments.
-          Use reporter-specific output paths such as --outputFile.junit=junit.xml; the scalar --outputFile form conflicts with blob output.
-          Keep the same project source, dependencies, Vitest config and absolute project path across jobs.
-          Rerun the entire workflow after failure; previous-attempt shard artifacts are never reused.
+          Test options as JSON: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,
+          coverage (default true), shards and merge-command.
+          Auto skips packages without tests or tools. True requires tests; empty disables them.
+          Auto prefers test:ci, otherwise preserves supported test-script arguments and file selection.
+          Presets use installed tools and project configuration and add native reporters.
 
-          CI_TEST_SHARD is index/total during shards and empty during merging. If coverage thresholds are configured,
-          defer them to merging with `thresholds: process.env.CI_TEST_SHARD ? undefined : yourThresholds`.
-          Keep coverage enabled in both commands, and set coverage.reportOnFailure to retain failed-test coverage.
-          Final reporters and report-file must describe the merged JUnit/LCOV outputs.
-          Blob payloads include coverage; file-based attachments are not transferred by this workflow.
-          Example: `{"command":"test:ci","shards":2,"report-file":"junit.xml,coverage/lcov.info"}`.
-
-          For consolidated reports, set `comment` to false and `report-group` to the calling job ID
-          used in the common `ci-reports` workflow's `job-results`.
-
-          Example:
-
-          ```json:package.json
-          {
-            "test:ci": "vitest run --reporter=default --reporter=junit --outputFile.junit=junit.xml --coverage.enabled --coverage.reporter=lcov --coverage.reporter=text"
-          }
-          ```
+          Examples: `{"engine":"vitest"}` or `{"command":"test:integration"}` for custom orchestration.
+          Custom scripts write supported native outputs into CI_REPORTS_DIR and honor CI_TEST_COVERAGE.
+          Reports are discovered and validated automatically, including after failures. Callers do
+          not configure report filenames or artifact lists. Containers also require source-sha and
+          source-prefix identifying the tested source.
+          See the [test action inputs](../../actions/test/README.md#inputs) for presets, custom
+          reporter configuration and Vitest shards.
         type: string
         required: false
-        default: "true"
+        default: "auto"
       working-directory:
         description: |
-          Working directory where dependencies and application commands run.
-          Relative paths resolve against the workspace of each application job.
-          Directory existence and non-container workspace boundaries are validated in those jobs.
+          Directory containing the project's package.json. Defaults to the repository root.
+          Use a caller matrix to run independent packages through this same workflow.
+          Build, lint and test default to auto; explicit commands remain required.
+          Action packages with a build script also validate their committed distribution.
         type: string
         required: false
         default: "."
@@ -212,7 +202,9 @@ on:
           See https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/run-jobs-in-a-container.
 
           When specified, steps will execute inside this container instead of checking out code.
-          The container should have the project code and dependencies pre-installed.
+          The container should have the project code, dependencies and Git pre-installed.
+          CI checks out source separately to verify reports. Set test.source-sha and
+          test.source-prefix to identify the tested revision and repository directory.
         type: string
         required: false
         default: ""
@@ -254,8 +246,10 @@ jobs:
   prepare:
     name: 📦 Prepare configuration
     runs-on: &ci-runner ${{ inputs.runs-on && fromJson(inputs.runs-on) || 'ubuntu-latest' }}
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
+      distribution: ${{ steps.project.outputs.distribution }}
       container-image: ${{ steps.parse.outputs.container-image }}
       container-env: ${{ steps.parse.outputs.container-env }}
       container-options: ${{ steps.parse.outputs.container-options }}
@@ -274,20 +268,59 @@ jobs:
       build-artifact: ${{ steps.build-variables.outputs.artifact }}
       test-enabled: ${{ steps.test-options.outputs.enabled }}
       test-command: ${{ steps.test-options.outputs.command }}
+      test-engine: ${{ steps.test-options.outputs.engine }}
       test-coverage: ${{ steps.test-options.outputs.coverage }}
-      test-comment: ${{ steps.test-options.outputs.comment }}
-      test-report-group: ${{ steps.test-options.outputs.report-group }}
-      test-report-file: ${{ steps.test-options.outputs.report-file }}
       test-arguments: ${{ steps.test-options.outputs.arguments }}
       test-shards: ${{ steps.test-options.outputs.shards }}
       test-matrix: ${{ steps.test-options.outputs.matrix }}
       test-group: ${{ steps.test-options.outputs.group }}
       test-merge-command: ${{ steps.test-options.outputs.merge-command }}
+      lint-enabled: ${{ steps.lint-options.outputs.lint-enabled }}
+      test-source-sha: ${{ steps.test-options.outputs.source-sha }}
+      test-source-prefix: ${{ steps.test-options.outputs.source-prefix }}
     steps:
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        if: inputs.checks
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - id: project
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CONFIGURATION: ${{ toJSON(inputs) }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const config = JSON.parse(process.env.CONFIGURATION);
+            const checks = ['build', 'lint', 'test'];
+            const enabled = value => !['', 'false', 'null'].includes(value.trim());
+            const inspect = config.checks && checks.some(key => config[key] === 'auto' || (!config.container && enabled(config[key])));
+            let scripts = {}, dependencies = {}, project;
+            if (inspect) {
+              const container = config.container.trim().startsWith('{') ? JSON.parse(config.container) : {};
+              const test = config.test.trim().startsWith('{') ? JSON.parse(config.test) : {};
+              const directory = config.container ? test['source-prefix'] || container.pathMapping?.[config['working-directory']] || '.' : config['working-directory'];
+              const root = fs.realpathSync(process.env.GITHUB_WORKSPACE);
+              project = fs.realpathSync(path.resolve(root, directory));
+              if (project !== root && !project.startsWith(root + path.sep)) throw new Error('Project must be inside the workspace.');
+              const manifest = JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8'));
+              scripts = manifest.scripts || {};
+              dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+            }
+            const capabilities = {
+              build: Boolean(scripts.build),
+              lint: Boolean(scripts.lint || scripts['lint:ci'] || ['@biomejs/biome', 'eslint', '@astrojs/check'].some(name => Object.hasOwn(dependencies, name))),
+              test: Boolean(scripts.test || scripts['test:ci'] || ['vitest', 'jest'].some(name => Object.hasOwn(dependencies, name))),
+            };
+            for (const key of checks) {
+              core.setOutput(key, config[key] === 'auto' ? (capabilities[key] ? (key === 'build' ? 'build' : 'true') : '') : config[key]);
+            }
+            core.setOutput('distribution', Boolean(project && !config.container && scripts.build && ['action.yml', 'action.yaml'].some(file => fs.existsSync(path.join(project, file)))));
+
       - id: test-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          TEST_INPUT: ${{ inputs.test }}
+          TEST_INPUT: ${{ steps.project.outputs.test }}
         with:
           script: |
             const testInput = process.env.TEST_INPUT.trim();
@@ -307,15 +340,19 @@ jobs:
               }
             }
 
+            const allowed = ['engine','coverage','source-sha','source-prefix','command','merge-command','arguments','shards'];
+            const unknown = Object.keys(testOptions).filter(key => !allowed.includes(key));
+            if (unknown.length) throw new Error('Unknown test options: ' + unknown.join(', ') + '.');
+            const engine = testOptions.engine ?? 'auto';
+            if (!['auto','vitest','jest','node:test'].includes(engine)) throw new Error('Unknown test engine.');
+            if (engine !== 'auto' && (testOptions.command || testOptions['merge-command'])) throw new Error('Use either a test engine or custom commands.');
             if (testOptions.coverage === undefined) {
-              testOptions.coverage = 'github';
+              testOptions.coverage = true;
             }
-            if (testOptions.comment !== undefined && typeof testOptions.comment !== 'boolean') {
-              throw new Error('test.comment must be a boolean.');
-            }
-            if (testOptions['report-group'] !== undefined &&
-                (typeof testOptions['report-group'] !== 'string' || !/^[\w-]+$/.test(testOptions['report-group']))) {
-              throw new Error('test.report-group must be a job ID containing letters, numbers, underscores or hyphens.');
+            if (typeof testOptions.coverage !== 'boolean') throw new Error('test.coverage must be a boolean.');
+            for (const key of ['source-sha', 'source-prefix']) {
+              if (testOptions[key] !== undefined && typeof testOptions[key] !== 'string') throw new Error(`test.${key} must be a string.`);
+              core.setOutput(key, testOptions[key] || '');
             }
             const shards = testOptions.shards === undefined ? 1 : testOptions.shards;
             if (!Number.isInteger(shards) || shards < 1 || shards > 256) {
@@ -335,12 +372,10 @@ jobs:
             core.setOutput('matrix', { shard: Array.from({ length: shards }, (_, i) => i + 1) });
             core.setOutput('group', shards > 1 ? require('node:crypto').randomUUID() : '');
             core.setOutput('arguments', args);
-            core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || 'test:ci');
+            core.setOutput('engine', engine);
+            core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || '');
             core.setOutput('coverage', testOptions.coverage );
-            core.setOutput('comment', testOptions.comment ?? true);
-            core.setOutput('report-group', testOptions['report-group'] || '');
-            core.setOutput('report-file', testOptions['report-file'] || '');
-            core.setOutput('command', testOptions.command || 'test:ci');
+            core.setOutput('command', testOptions.command || '');
 
       - id: package-config
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -471,21 +506,18 @@ jobs:
               return core.setFailed('At least one path mapping must be specified in the container configuration.');
             }
 
-            core.setOutput('path-mapping', Object.entries(pathMapping).reduce((acc, [containerPath, repoPath]) => {
-              acc += `${acc?',' : ''}${containerPath}:${repoPath}`;
-              return acc;
-            }, ""));
+            core.setOutput('path-mapping', JSON.stringify(Object.fromEntries(Object.entries(pathMapping).map(([key,value]) => [key.replace(/\/$/, ''), value.replace(/\/$/, '') || '.']))));
 
       - id: build-variables
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WORKING_DIRECTORY: ${{ inputs.working-directory }}
-          BUILD_INPUT: ${{ inputs.build }}
+          BUILD_INPUT: ${{ steps.project.outputs.build }}
         with:
           script: |
             const path = require('node:path');
 
-            const workingDirectory = path.normalize(process.env.WORKING_DIRECTORY || '.');
+            const workingDirectory = path.normalize(process.env.WORKING_DIRECTORY || '.').replace(/\/$/, '') || '.';
             core.setOutput('working-directory', workingDirectory);
             const buildInput = process.env.BUILD_INPUT.trim();
             if (!buildInput) {
@@ -572,6 +604,26 @@ jobs:
 
             core.setOutput('commands', sanitizedCommands.join('\n'));
             core.setOutput('env', JSON.stringify(env));
+      - id: lint-options
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          LINT_INPUT: ${{ steps.project.outputs.lint }}
+          CHECKS: ${{ inputs.checks }}
+        with:
+          script: |
+            const raw = process.env.LINT_INPUT.trim();
+            const enabled = process.env.CHECKS === 'true' && !['','false','null'].includes(raw);
+            if (enabled && raw !== 'true') {
+              const options = JSON.parse(raw);
+              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['engines','command','arguments','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
+              const {arguments: args = [], engines = ['auto'], ...strings} = options;
+              for (const value of Object.values(strings)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
+              if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('lint.arguments must be an array of strings without null bytes.');
+              if (!Array.isArray(engines) || engines.some(engine => !['auto','biome','eslint','astro'].includes(engine)) || new Set(engines).size !== engines.length || (engines.includes('auto') && engines.length !== 1)) throw new Error('Invalid lint engines.');
+              if (!engines.length && !options.command) throw new Error('At least one lint check is required.');
+              if (args.length && !engines.includes('auto') && engines.length + Number(Boolean(options.command)) !== 1) throw new Error('arguments require exactly one lint check.');
+            }
+            core.setOutput('lint-enabled', enabled);
 
   code-ql:
     name: 🛡️ CodeQL Analysis
@@ -580,7 +632,7 @@ jobs:
       security-events: write
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       - id: code-ql-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -623,11 +675,11 @@ jobs:
       contents: read
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
   lint:
-    if: inputs.checks == true && inputs.lint
+    if: needs.prepare.outputs.lint-enabled == 'true'
     name: 👕 Lint
     runs-on: *ci-runner
     container: &ci-container
@@ -642,9 +694,11 @@ jobs:
     permissions:
       contents: read
       packages: read
+      actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
-        if: inputs.container == ''
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - id: preparel-lint-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -655,7 +709,7 @@ jobs:
             const lintInput = process.env.LINT_INPUT.trim();
 
             let lintOptions = {};
-            if (lintInput && lintInput !== 'true') {
+            if (lintInput && !['true', 'auto'].includes(lintInput)) {
               try {
                 const parsed = JSON.parse(lintInput);
                 lintOptions = { ...lintOptions, ...parsed };
@@ -665,8 +719,12 @@ jobs:
               }
             }
 
-            core.setOutput('command', lintOptions.command || 'lint:ci');
-            core.setOutput('report-file', lintOptions['report-file'] || '');
+            core.setOutput('engines', lintOptions.engines || ['auto']);
+            core.setOutput('command', lintOptions.command || '');
+            core.setOutput('arguments', lintOptions.arguments || []);
+
+            core.setOutput('source-sha', lintOptions['source-sha'] || '');
+            core.setOutput('source-prefix', lintOptions['source-prefix'] || '');
 
       - name: Run lint
         uses: $/actions/lint
@@ -675,8 +733,11 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ steps.preparel-lint-options.outputs.command }}
-          report-file: ${{ steps.preparel-lint-options.outputs.report-file }}
+          engines: ${{ steps.preparel-lint-options.outputs.engines }}
+          arguments: ${{ steps.preparel-lint-options.outputs.arguments }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
+          source-sha: ${{ steps.preparel-lint-options.outputs.source-sha }}
+          source-prefix: ${{ steps.preparel-lint-options.outputs.source-prefix }}
 
   build:
     if: inputs.checks == true && needs.prepare.outputs.build-commands != ''
@@ -691,8 +752,10 @@ jobs:
     outputs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         if: inputs.container == ''
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - id: build-artifact
         if: needs.prepare.outputs.build-artifact
@@ -723,6 +786,50 @@ jobs:
           build-env: ${{ needs.prepare.outputs.build-env }}
           build-artifact: ${{ steps.build-artifact.outputs.artifact }}
 
+      - name: Collect built action distribution
+        if: needs.prepare.outputs.distribution == 'true' && github.event_name == 'pull_request'
+        uses: hoverkraft-tech/ci-github-common/actions/action-distributions@f19f395c695e952a5b751b107db5a3e50807a74f # PR #701 (unreleased)
+        with:
+          operation: collect
+          working-directories: ${{ needs.prepare.outputs.working-directory }}
+
+      - name: Verify the committed action distribution
+        if: needs.prepare.outputs.distribution == 'true'
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          changes=$(git status --porcelain --untracked-files=all -- dist)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo '::error::Distribution is stale. Run npm run build in this package and commit its output.'
+            exit 1
+          fi
+
+  distribution:
+    name: Bundle (${{ matrix.environment }})
+    if: inputs.checks && needs.prepare.outputs.distribution == 'true'
+    needs: prepare
+    runs-on: *ci-runner
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [host, container]
+    container: ${{ matrix.environment == 'container' && 'node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc' || '' }}
+    steps:
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: $/actions/setup-node
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          ignore-scripts: ${{ inputs.ignore-scripts }}
+      - uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@f19f395c695e952a5b751b107db5a3e50807a74f # PR #701 (unreleased)
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
   test:
     if: >-
       ${{ !cancelled() && inputs.checks == true && inputs.test && needs.prepare.outputs.test-enabled == 'true' &&
@@ -737,19 +844,19 @@ jobs:
       - build
     permissions:
       contents: read
-      id-token: write # Required for Codecov uploads with OIDC authentication
       packages: read
-      pull-requests: write
+      actions: read
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.prepare.outputs.test-shards) }}
       matrix: ${{ fromJSON(needs.prepare.outputs.test-matrix) }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
-        if: inputs.container == ''
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
@@ -761,15 +868,14 @@ jobs:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ needs.prepare.outputs.test-command }}
+          engine: ${{ needs.prepare.outputs.test-engine }}
           arguments: ${{ needs.prepare.outputs.test-arguments }}
           shard: ${{ needs.prepare.outputs.test-shards != '1' && format('{0}/{1}', matrix.shard, needs.prepare.outputs.test-shards) || '' }}
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
-          coverage: ${{ needs.prepare.outputs.test-coverage }}
-          comment: ${{ needs.prepare.outputs.test-comment }}
-          report-group: ${{ needs.prepare.outputs.test-report-group }}
-          report-file: ${{ needs.prepare.outputs.test-report-file }}
+          coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          github-token: ${{ secrets.github-token || github.token }}
+          source-sha: ${{ needs.prepare.outputs.test-source-sha }}
+          source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
 
   test-merge:
     name: Merge test results
@@ -782,35 +888,34 @@ jobs:
     container: *ci-container
     permissions:
       contents: read
-      id-token: write
       packages: read
-      pull-requests: write
+      actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
-        if: inputs.container == ''
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
 
-      - name: Merge tests and publish reports
+      - name: Merge test shards
         uses: $/actions/test
         with:
           ignore-scripts: ${{ inputs.ignore-scripts }}
           working-directory: ${{ needs.prepare.outputs.working-directory }}
           container: ${{ inputs.container != '' && 'true' || 'false' }}
           command: ${{ needs.prepare.outputs.test-merge-command }}
+          engine: ${{ needs.prepare.outputs.test-engine }}
           arguments: ${{ needs.prepare.outputs.test-arguments }}
           merge-shards: ${{ needs.prepare.outputs.test-shards }}
           shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
-          coverage: ${{ needs.prepare.outputs.test-coverage }}
-          comment: ${{ needs.prepare.outputs.test-comment }}
-          report-group: ${{ needs.prepare.outputs.test-report-group }}
-          report-file: ${{ needs.prepare.outputs.test-report-file }}
+          coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
           path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          github-token: ${{ secrets.github-token || github.token }}
+          source-sha: ${{ needs.prepare.outputs.test-source-sha }}
+          source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
 
       - name: Require successful shards
         if: always()
@@ -837,7 +942,7 @@ jobs:
         with:
           persist-credentials: false
       - id: working-directory
-        uses: hoverkraft-tech/ci-github-common/actions/working-directory@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+        uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
       - id: packages
@@ -973,7 +1078,7 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           install-dependencies: "false"
       - name: Download workspace tarballs
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
         with:
           artifact-ids: ${{ needs.package-manifests.outputs.artifact-ids }}
           path: ${{ runner.temp }}/workspace-tarballs

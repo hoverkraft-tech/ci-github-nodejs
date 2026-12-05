@@ -69,7 +69,9 @@ jobs:
             const hook = `node -e "require('node:fs').writeFileSync('install-hook-ran', '')"`;
             fs.writeFileSync(path.join(dependency, 'package.json'), JSON.stringify({
               name: 'lifecycle-dependency', version: '1.0.0', scripts: { postinstall: hook },
+              bin: { 'lifecycle-binary': 'bin.cjs' },
             }));
+            fs.writeFileSync(path.join(dependency, 'bin.cjs'), '#!/usr/bin/env node\nrequire("node:fs").writeFileSync("binary-arguments.json", JSON.stringify(process.argv.slice(2)));\n', {mode: 0o755});
             await exec.exec('npm', ['pack', '--ignore-scripts', '--pack-destination', directory], { cwd: dependency });
             const source = JSON.parse(fs.readFileSync(path.join(process.env.SOURCE_DIRECTORY, 'package.json'), 'utf8'));
             fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({
@@ -96,6 +98,18 @@ jobs:
         uses: $/actions/setup-node
         with:
           working-directory: ${{ steps.lifecycle-fixture.outputs.directory }}
+
+      - name: Assert - Installed binaries retain arguments through the package manager
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          EXEC_COMMAND: ${{ steps.default-install.outputs.exec-command }}
+          DIRECTORY: ${{ steps.lifecycle-fixture.outputs.directory }}
+        with:
+          script: |
+            const args = ['config with spaces', '$(not-a-command)'];
+            await exec.exec(process.env.EXEC_COMMAND, ['lifecycle-binary', ...args], {cwd: process.env.DIRECTORY});
+            const actual = JSON.parse(require('node:fs').readFileSync(require('node:path').join(process.env.DIRECTORY, 'binary-arguments.json'), 'utf8'));
+            require('node:assert/strict').deepEqual(actual, args);
 
       - name: Assert - Installation hooks are disabled and explicit builds still run
         working-directory: ${{ steps.lifecycle-fixture.outputs.directory }}
