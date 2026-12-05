@@ -1,6 +1,6 @@
 # ADR 0002: Prepare CI metadata without application containers
 
-- Status: proposed
+- Status: partially superseded by [ADR 0005](0005-action-project-ci.md)
 - Date: 2026-11-06
 - Consumer: [Pleey CI optimization, P2.1](https://github.com/cloud-native-aixmarseille/pleey/issues/475)
 

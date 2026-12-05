@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const quote = require("shell-quote/quote");
 const { Vitest } = require("./presets/Vitest.cjs");
 const { Jest } = require("./presets/Jest.cjs");
+const { TestScript } = require("./TestScript.cjs");
 const { NodeTest } = require("./presets/NodeTest.cjs");
 
 const TestCommand = {
@@ -27,7 +29,11 @@ const TestCommand = {
         fs.readFileSync(path.join(project, "package.json"), "utf8"),
       );
       command = manifest.scripts?.["test:ci"] ? "test:ci" : "";
-      if (!command) engine = TestCommand.detect(manifest);
+      if (!command) {
+        const detected = new TestScript(manifest).detect();
+        engine = detected.engine;
+        args = [...detected.args, ...args];
+      }
     }
     if (command) {
       return {
@@ -48,43 +54,19 @@ const TestCommand = {
       engine
     ];
     const options = preset.arguments(report);
-    return {
-      command: execCommand,
-      args: [engine === "node:test" ? "node" : engine, ...options, ...args],
-    };
-  },
-
-  detect(manifest) {
-    const dependencies = {
-      ...manifest.dependencies,
-      ...manifest.devDependencies,
-    };
-    const engines = ["vitest", "jest"].filter((name) =>
-      Object.hasOwn(dependencies, name),
-    );
-    if (manifest.scripts?.test?.trim() === "node --test")
-      engines.push("node:test");
-    if (engines.length !== 1) {
-      throw new Error(
-        "Cannot select one test engine. Set engine explicitly or provide a custom command that writes reports to CI_REPORTS_DIR.",
-      );
+    const invocation = [
+      engine === "node:test" ? "node" : engine,
+      ...options,
+      ...args,
+    ];
+    // npm otherwise treats "node" as a package to fetch instead of the installed runtime.
+    if (engine === "node:test" && execCommand.startsWith("npm exec ")) {
+      return {
+        command: "npm exec --offline --no --call",
+        args: [quote(invocation)],
+      };
     }
-    const scripts = manifest.scripts || {};
-    const defaults = {
-      vitest: ["vitest", "vitest run"],
-      jest: ["jest"],
-      "node:test": ["node --test"],
-    };
-    if (
-      scripts.pretest ||
-      scripts.posttest ||
-      (scripts.test && !defaults[engines[0]].includes(scripts.test.trim()))
-    ) {
-      throw new Error(
-        "Project-specific test scripts or hooks require an explicit engine choice or a custom command; automatic selection cannot replace them.",
-      );
-    }
-    return engines[0];
+    return { command: execCommand, args: invocation };
   },
 };
 

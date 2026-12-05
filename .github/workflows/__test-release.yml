@@ -5,27 +5,6 @@ on:
 permissions: {}
 
 jobs:
-  continuous-integration:
-    name: Unit tests for ${{ matrix.action }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.configuration.outputs.matrix) }}
-    uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
-    with:
-      working-directory: actions/${{ matrix.action }}
-      build: ""
-      lint: ""
-      test: '{"coverage":false}'
-    needs: configuration
-
   integration-tests:
     name: Test release action inputs, outputs and failures
     runs-on: ubuntu-latest
@@ -264,16 +243,3 @@ jobs:
             assert.equal(parsed.version, '2.3.0');
             assert.equal(parsed.dependencies['@example/core'], '^1.4.0');
             assert.match(process.env.ARTIFACT_ID, /^[1-9][0-9]*$/);
-  configuration:
-    runs-on: ubuntu-latest
-    permissions: {}
-    outputs:
-      matrix: ${{ steps.actions.outputs.matrix }}
-    steps:
-      - id: actions
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |-
-            const actions=['package/restore','release/prepare','release/verify','release/finalize'];
-            const matrix=actions.map(action=>({action,key:action.replaceAll('/','-')}));
-            core.setOutput('matrix',matrix);

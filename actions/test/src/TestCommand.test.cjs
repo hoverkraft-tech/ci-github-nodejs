@@ -42,13 +42,13 @@ describe("TestCommand", () => {
       devDependencies: { vitest: "*", jest: "*" },
     });
     const specific = project(t, {
-      scripts: { test: "node --test selected.spec.cjs" },
+      scripts: { test: "node setup.js && node --test" },
     });
     // Act / Assert
     for (const directory of [ambiguous, specific]) {
       assert.throws(
         () => TestCommand.create({ project: directory }),
-        /select one test engine/,
+        /select one test engine|custom command/,
       );
     }
     assert.throws(
@@ -65,11 +65,13 @@ describe("TestCommand", () => {
     );
     assert.throws(
       () =>
-        TestCommand.detect({
-          scripts: { pretest: "node prepare.js" },
-          devDependencies: { vitest: "*" },
+        TestCommand.create({
+          project: project(t, {
+            scripts: { pretest: "node prepare.js" },
+            devDependencies: { vitest: "*" },
+          }),
         }),
-      /scripts or hooks/,
+      /hooks/,
     );
   });
 
@@ -80,7 +82,9 @@ describe("TestCommand", () => {
   ]) {
     it(`runs native Node reports with coverage=${coverage} and failure=${fails}`, (t) => {
       // Arrange
-      const directory = project(t, { scripts: { test: "node --test" } });
+      const directory = project(t, {
+        scripts: { test: 'node --test "selected*.spec.cjs"' },
+      });
       const binaries = path.join(directory, "node_modules", ".bin");
       fs.mkdirSync(binaries, { recursive: true });
       fs.writeFileSync(
@@ -98,12 +102,15 @@ describe("TestCommand", () => {
         path.join(directory, "selected.spec.cjs"),
         `require('node:test').test('selected test', () => { require('node:assert/strict').equal(require('node:child_process').execFileSync('fixture-tool', {encoding:'utf8'}), 'local tool'); require('node:assert/strict').equal(require('./source.cjs')(1), ${fails ? 3 : 2}); });\n`,
       );
+      fs.writeFileSync(
+        path.join(directory, "unselected.test.cjs"),
+        "throw new Error('must not run');\n",
+      );
       const invocation = TestCommand.create({
         project: directory,
         execCommand: "npm exec --offline --no --",
         directory: reports,
         coverage,
-        args: ["selected.spec.cjs"],
       });
       const env = { ...process.env };
       // Start an independent runner rather than inheriting the parent test worker.

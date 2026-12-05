@@ -57,6 +57,7 @@ on:
         required: false
       build:
         description: |
+          Defaults to auto: run the build script when declared. Explicit commands remain required.
           Build parameters. Accepts newline-separated commands, a JSON array, or a JSON object.
           An empty or whitespace-only string skips the build job; tests and optional packaging can run without it.
           For string, provide a list of commands to run during the build step, one per line.
@@ -84,7 +85,7 @@ on:
           ```
         type: string
         required: false
-        default: "build"
+        default: "auto"
       package:
         description: |
           Create and validate public npm packages from the checked-out source and build output.
@@ -112,10 +113,14 @@ on:
         default: true
       lint:
         description: |-
-          Lint options: engines (array of `biome`, `eslint` or `astro`; `auto` alone by default), optional custom command and arguments. Explicit presets run alongside the custom command. Arguments require one check. Auto prefers lint:ci, otherwise selects one declared engine. Each check owns its fresh native reports. Empty disables lint.
+          Lint options: engines (`biome`, `eslint`, `astro`), command and arguments.
+          Auto skips packages without lint scripts or tools. True requires lint.
+          Auto prefers lint:ci, otherwise selects one declared engine.
+          Explicit presets can accompany a custom command. Arguments require one check.
+          Each check retains native reports. Empty disables lint.
         type: string
         required: false
-        default: "true"
+        default: "auto"
       code-ql:
         description: |
           CodeQL analysis language, or a JSON object with `languages` and optional `config-file`.
@@ -146,15 +151,26 @@ on:
         default: true
       test:
         description: |-
-          Test options: engine (`auto`, `vitest`, `jest` or `node:test`), optional custom command, arguments, coverage (boolean, default true), shards and merge-command. Auto prefers test:ci, otherwise selects one declared engine. Presets own native report options; custom commands write into CI_REPORTS_DIR. Prebuilt containers also require source-sha and source-prefix. Empty disables tests.
+          Test options: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,
+          coverage (default true), shards and merge-command.
+          Auto skips packages without tests or tools. True requires tests.
+          Auto prefers test:ci, then preserves supported test-script arguments.
+          Presets configure reporters; custom commands write into CI_REPORTS_DIR.
+          Containers also require source-sha and source-prefix. Empty disables tests.
         type: string
         required: false
-        default: "true"
+        default: "auto"
       working-directory:
         description: |
-          Working directory where dependencies and application commands run.
-          Relative paths resolve against the workspace of each application job.
-          Directory existence and non-container workspace boundaries are validated in those jobs.
+          Project directory. At the repository root, an existing package.json selects that project
+          (including its npm workspaces). Otherwise, discover package.json files beside action.yml
+          or action.yaml under actions/ and run them in parallel.
+          Build, lint and test default to auto and run only when the package declares them or a
+          supported engine. Explicit commands and presets must succeed. Bundled actions also
+          verify committed dist output and test it in isolation on a host and in a Node container.
+          Action packages testing only external tools retain results without third-party coverage.
+          Artifact outputs are available for a single project only. For npm packaging, select the
+          workspace root or a single package explicitly.
         type: string
         required: false
         default: "."
@@ -230,363 +246,125 @@ on:
     outputs:
       package-tarball-artifact-id:
         description: Artifact ID of the package validated by the packaging job. Available when package is enabled and validation succeeds.
-        value: ${{ jobs.package-results.outputs.artifact-id }}
+        value: ${{ jobs.prepare.outputs.single == 'true' && jobs.projects.outputs.package-tarball-artifact-id || '' }}
       package-tarball-artifacts:
         description: JSON object mapping package directories to validated tarball artifact IDs when packaging is enabled. Require successful CI before publication.
-        value: ${{ jobs.package-results.outputs.artifacts }}
+        value: ${{ jobs.prepare.outputs.single == 'true' && jobs.projects.outputs.package-tarball-artifacts || '' }}
       build-artifact-id:
         description: "ID of the build artifact) uploaded during the build step."
-        value: ${{ jobs.build.outputs.artifact-id }}
+        value: ${{ jobs.prepare.outputs.single == 'true' && jobs.projects.outputs.build-artifact-id || '' }}
 
 permissions: {}
 
 jobs:
   prepare:
-    name: 📦 Prepare configuration
-    runs-on: &ci-runner ${{ inputs.runs-on && fromJson(inputs.runs-on) || 'ubuntu-latest' }}
-    permissions: {}
+    name: Discover Node.js projects
+    runs-on: &ci-runner ${{ inputs.runs-on && fromJSON(inputs.runs-on) || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     outputs:
-      container-image: ${{ steps.parse.outputs.container-image }}
-      container-env: ${{ steps.parse.outputs.container-env }}
-      container-options: ${{ steps.parse.outputs.container-options }}
-      container-ports: ${{ steps.parse.outputs.container-ports }}
-      container-volumes: ${{ steps.parse.outputs.container-volumes }}
-      container-username: ${{ steps.parse.outputs.container-username }}
-      path-mapping: ${{ steps.parse.outputs.path-mapping }}
-      package-enabled: ${{ steps.package-config.outputs.enabled }}
-      package-manifest-prefix: ${{ steps.package-config.outputs.manifest-prefix }}
-      package-directories: ${{ steps.package-config.outputs.directories }}
-      package-tests: ${{ steps.package-config.outputs.tests }}
-      package-test-project: ${{ steps.package-config.outputs.test-project }}
-      working-directory: ${{ steps.build-variables.outputs.working-directory }}
-      build-env: ${{ steps.build-variables.outputs.env }}
-      build-commands: ${{ steps.build-variables.outputs.commands }}
-      build-artifact: ${{ steps.build-variables.outputs.artifact }}
-      test-enabled: ${{ steps.test-options.outputs.enabled }}
-      test-command: ${{ steps.test-options.outputs.command }}
-      test-engine: ${{ steps.test-options.outputs.engine }}
-      test-coverage: ${{ steps.test-options.outputs.coverage }}
-      test-arguments: ${{ steps.test-options.outputs.arguments }}
-      test-shards: ${{ steps.test-options.outputs.shards }}
-      test-matrix: ${{ steps.test-options.outputs.matrix }}
-      test-group: ${{ steps.test-options.outputs.group }}
-      test-merge-command: ${{ steps.test-options.outputs.merge-command }}
-      lint-enabled: ${{ steps.lint-options.outputs.lint-enabled }}
-      test-source-sha: ${{ steps.test-options.outputs.source-sha }}
-      test-source-prefix: ${{ steps.test-options.outputs.source-prefix }}
+      projects: ${{ steps.projects.outputs.projects }}
+      single: ${{ steps.projects.outputs.single }}
     steps:
-      - id: test-options
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - id: projects
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          TEST_INPUT: ${{ inputs.test }}
+          CONFIGURATION: ${{ toJSON(inputs) }}
         with:
           script: |
-            const testInput = process.env.TEST_INPUT.trim();
-
-            const enabled = !['', 'null', 'false'].includes(testInput);
-            let testOptions = {};
-            if (enabled && testInput !== 'true') {
-              try {
-                const parsed = JSON.parse(testInput);
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                  throw new Error('test must be true, disabled, or a JSON object.');
-                }
-                testOptions = parsed;
-              } catch (error) {
-                core.setFailed(`Failed to parse test input as JSON: ${error.message}`);
-                return;
-              }
-            }
-
-            const allowed = ['engine','coverage','source-sha','source-prefix','command','merge-command','arguments','shards'];
-            const unknown = Object.keys(testOptions).filter(key => !allowed.includes(key));
-            if (unknown.length) throw new Error('Unknown test options: ' + unknown.join(', ') + '.');
-            const engine = testOptions.engine ?? 'auto';
-            if (!['auto','vitest','jest','node:test'].includes(engine)) throw new Error('Unknown test engine.');
-            if (engine !== 'auto' && (testOptions.command || testOptions['merge-command'])) throw new Error('Use either a test engine or custom commands.');
-            if (testOptions.coverage === undefined) {
-              testOptions.coverage = true;
-            }
-            if (typeof testOptions.coverage !== 'boolean') throw new Error('test.coverage must be a boolean.');
-            for (const key of ['source-sha', 'source-prefix']) {
-              if (testOptions[key] !== undefined && typeof testOptions[key] !== 'string') throw new Error(`test.${key} must be a string.`);
-              core.setOutput(key, testOptions[key] || '');
-            }
-            const shards = testOptions.shards === undefined ? 1 : testOptions.shards;
-            if (!Number.isInteger(shards) || shards < 1 || shards > 256) {
-              throw new Error('test.shards must be an integer from 1 to 256.');
-            }
-            const args = testOptions.arguments === undefined ? [] : testOptions.arguments;
-            if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) {
-              throw new Error('test.arguments must be an array of strings without null bytes.');
-            }
-            for (const key of ['command', 'merge-command']) {
-              if (testOptions[key] !== undefined && !(key === 'command' && testOptions[key] === '') && (typeof testOptions[key] !== 'string' || !testOptions[key].trim())) {
-                throw new Error(`test.${key} must be a nonempty package-script name.`);
-              }
-            }
-            core.setOutput('enabled', enabled);
-            core.setOutput('shards', shards);
-            core.setOutput('matrix', { shard: Array.from({ length: shards }, (_, i) => i + 1) });
-            core.setOutput('group', shards > 1 ? require('node:crypto').randomUUID() : '');
-            core.setOutput('arguments', args);
-            core.setOutput('engine', engine);
-            core.setOutput('merge-command', testOptions['merge-command'] || testOptions.command || '');
-            core.setOutput('coverage', testOptions.coverage );
-            core.setOutput('command', testOptions.command || '');
-
-      - id: package-config
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PACKAGE_INPUT: ${{ inputs.package }}
-          CONTAINER_INPUT: ${{ inputs.container }}
-        with:
-          script: |
-            let config;
-            try {
-              config = JSON.parse(process.env.PACKAGE_INPUT.trim() || 'false');
-            } catch {
-              throw new Error('package must be true, false, or a JSON object.');
-            }
-            if (typeof config !== 'boolean' && (!config || typeof config !== 'object' || Array.isArray(config))) {
-              throw new Error('package must be true, false, or a JSON object.');
-            }
-            const enabled = config !== false;
-            if (typeof config === 'boolean') config = {};
-            const allowed = ['directories', 'tests', 'test-project'];
-            const unknown = Object.keys(config).filter(key => !allowed.includes(key));
-            if (unknown.length) throw new Error(`Unknown package options: ${unknown.join(', ')}.`);
-            const { directories, tests = '', 'test-project': testProject = '' } = config;
-            if (typeof tests !== 'string' || typeof testProject !== 'string') {
-              throw new Error('package.tests and package.test-project must be strings.');
-            }
+            const fs = require('node:fs');
             const path = require('node:path');
-            const relativeDirectory = value => typeof value === 'string' && value.trim() !== '' &&
-              !path.posix.isAbsolute(value) && !path.win32.isAbsolute(value) &&
-              !value.split(/[\\/]/).includes('..') && !/[\r\n\0]/.test(value);
-            if (directories !== undefined && (!Array.isArray(directories) || !directories.length || directories.length > 256 ||
-                directories.some(directory => !relativeDirectory(directory)) || new Set(directories).size !== directories.length)) {
-              throw new Error('package.directories must contain 1 to 256 unique relative directories inside the project.');
-            }
-            if (testProject && !relativeDirectory(testProject)) throw new Error('package.test-project must be a directory inside the project.');
-            if (testProject && !tests.trim()) throw new Error('package.test-project requires package.tests.');
-            if (enabled && process.env.CONTAINER_INPUT.trim()) {
-              throw new Error('Package validation requires non-container CI with the default Ubuntu artifact layout.');
-            }
-            core.setOutput('enabled', enabled);
-            core.setOutput('manifest-prefix', `ci-package-manifest-${require('node:crypto').randomUUID()}`);
-            core.setOutput('directories', directories === undefined ? '' : directories);
-            core.setOutput('tests', tests);
-            core.setOutput('test-project', testProject);
-      - id: parse
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          CONTAINER_INPUT: ${{ inputs.container }}
-          CONTAINER_PASSWORD: ${{ secrets.container-password }}
-          WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        with:
-          script: |
-            const containerInput = process.env.CONTAINER_INPUT.trim();
-            if (!containerInput) {
-              return;
-            }
-            core.debug(`Container input: ${containerInput}`);
-
-            // Check if input is a JSON object or a simple string
-            const isJson = containerInput.startsWith('{');
-
-            let container = {
-              options: '--user root:root'
+            const config = JSON.parse(process.env.CONFIGURATION);
+            const root = fs.realpathSync(process.env.GITHUB_WORKSPACE);
+            const action = directory => ['action.yml', 'action.yaml'].some(file => fs.existsSync(path.join(directory, file)));
+            const resolve = directory => {
+              const resolved = fs.realpathSync(path.resolve(root, directory));
+              if (resolved !== root && !resolved.startsWith(root + path.sep)) throw new Error('Project must be inside the workspace.');
+              return resolved;
             };
-
-            let pathMapping = {
-              [process.env.WORKING_DIRECTORY || '.']: process.env.GITHUB_WORKSPACE,
-            };
-
-            if (isJson) {
-              try {
-                const {pathMapping: parsedPathMapping, ...parsedContainer} = JSON.parse(containerInput);
-                core.debug(`Parsed container input as JSON: ${JSON.stringify(parsedContainer)}`);
-
-                container = {
-                  ...container,
-                  ...parsedContainer,
-                  options: `${container.options} ${parsedContainer.options || ''}`.trim()
-                };
-
-                core.debug(`Parsed path mapping: ${JSON.stringify(parsedPathMapping)}`);
-                if (parsedPathMapping){
-                  pathMapping = parsedPathMapping;
-                }
-
-              } catch (error) {
-                return core.setFailed(`Failed to parse container input as JSON: ${error.message}`,{ cause: error });
+            const inspectProject = config.checks && ['build', 'lint', 'test'].some(key => !['', 'false', 'null'].includes(config[key].trim()));
+            let directories = [config['working-directory']];
+            if (inspectProject && !config.container && directories[0] === '.' && !fs.existsSync(path.join(root, 'package.json'))) {
+              directories = fs.globSync('actions/**/package.json', {
+                cwd: root, exclude: ['**/node_modules/**', '**/dist/**'],
+              }).map(file => path.dirname(file)).filter(directory => action(resolve(directory))).sort();
+              if (!directories.length) throw new Error('No Node.js project found. Set working-directory to a package directory.');
+            }
+            if (directories.length > 256) throw new Error('At most 256 projects can run in one matrix.');
+            if (directories.length > 1 && !['', 'false'].includes(config.package.trim())) {
+              throw new Error('For npm packaging, set working-directory to a single project or workspace root.');
+            }
+            const projects = directories.map(directory => {
+              let source = directory;
+              if (config.container) {
+                const container = config.container.trim().startsWith('{') ? JSON.parse(config.container) : {};
+                const test = config.test.trim().startsWith('{') ? JSON.parse(config.test) : {};
+                source = test['source-prefix'] || container.pathMapping?.[directory] || '.';
               }
-            } else {
-              // Simple string format - just the image name
-              container.image = containerInput;
-            }
-
-            core.debug(`Parsed container configuration: ${JSON.stringify(container)}`);
-
-            if (!container.image) {
-              return core.setFailed('Container image must be specified in the container input.');
-            }
-            core.setOutput('container-image', container.image);
-
-            if (container.env) {
-              core.setOutput('container-env', JSON.stringify(container.env));
-            }
-
-            if (container.options) {
-              core.setOutput('container-options', container.options);
-            }
-
-            if (container.ports) {
-              core.setOutput('container-ports', JSON.stringify(container.ports));
-            }
-
-            if (container.volumes) {
-              core.setOutput('container-volumes', JSON.stringify(container.volumes));
-            }
-
-            if (container.credentials?.username) {
-              core.setOutput('container-username', container.credentials.username);
-              if (!process.env.CONTAINER_PASSWORD) {
-                return core.setFailed('Container password must be provided when container credentials username is specified.');
+              const needsManifest = inspectProject && (!config.container || ['build', 'lint', 'test'].some(key => config[key] === 'auto'));
+              const manifest = needsManifest ? JSON.parse(fs.readFileSync(path.join(resolve(source), 'package.json'), 'utf8')) : {};
+              const scripts = manifest.scripts || {};
+              const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+              const hasTool = names => names.some(name => Object.hasOwn(dependencies, name));
+              const capabilities = {
+                build: Boolean(scripts.build),
+                lint: Boolean(scripts.lint || scripts['lint:ci'] || hasTool(['@biomejs/biome', 'eslint', '@astrojs/check'])),
+                test: Boolean(scripts.test || scripts['test:ci'] || hasTool(['vitest', 'jest'])),
+              };
+              const options = Object.fromEntries(Object.entries(capabilities).map(([key, enabled]) => [
+                key, config[key] === 'auto' ? (enabled ? (key === 'build' ? 'build' : 'true') : '') : config[key],
+              ]));
+              // Packages testing only an external CLI have results, but no owned code to cover.
+              if (config.test === 'auto' && options.test && !config.container && action(resolve(source))) {
+                const sources = fs.globSync('**/*.{js,cjs,mjs,ts,cts,mts,jsx,tsx}', {
+                  cwd: resolve(source), exclude: ['**/node_modules/**', '**/dist/**', '**/*.test.*', '**/*.spec.*', '**/test/**', '**/tests/**', '**/__tests__/**'],
+                });
+                if (!sources.length) options.test = '{"coverage":false}';
               }
-            } else if (process.env.CONTAINER_PASSWORD) {
-              return core.setFailed('Container credentials username must be provided when container password is specified.');
-            }
+              const distribution = Boolean(config.checks && !config.container && scripts.build && action(resolve(source)));
+              if (distribution && !options.build) throw new Error('Bundled actions require their build to verify committed output.');
+              core.info(`${directory}: ${Object.entries(options).filter(([, value]) => value).map(([key]) => key).join(', ')}${distribution ? ', isolated bundle tests' : ''}`);
+              return { directory, ...options, distribution };
+            });
+            core.setOutput('projects', projects);
+            core.setOutput('single', projects.length === 1);
 
-            core.debug(`Parsed path mapping: ${JSON.stringify(pathMapping)}`);
-            if (!pathMapping || typeof pathMapping !== 'object' || Object.keys(pathMapping).length === 0){
-              return core.setFailed('At least one path mapping must be specified in the container configuration.');
-            }
-
-            core.setOutput('path-mapping', JSON.stringify(Object.fromEntries(Object.entries(pathMapping).map(([key,value]) => [key.replace(/\/$/, ''), value.replace(/\/$/, '') || '.']))));
-
-      - id: build-variables
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          WORKING_DIRECTORY: ${{ inputs.working-directory }}
-          BUILD_INPUT: ${{ inputs.build }}
-        with:
-          script: |
-            const path = require('node:path');
-
-            const workingDirectory = path.normalize(process.env.WORKING_DIRECTORY || '.');
-            core.setOutput('working-directory', workingDirectory);
-            const buildInput = process.env.BUILD_INPUT.trim();
-            if (!buildInput) {
-              core.setOutput('commands', '');
-              core.setOutput('env', '{}');
-              return;
-            }
-
-            let commands = [];
-            let env = {};
-
-            // Build commands is a list of command(s), one per line.
-            const buildCommandsIsList = !buildInput.trim().startsWith('{') && !buildInput.trim().startsWith('[');
-            if (buildCommandsIsList) {
-              commands = buildInput.split('\n').map(command => command.trim()).filter(Boolean);
-            } else {
-              let build;
-              try {
-                build = JSON.parse(buildInput);
-              } catch (error) {
-                core.setFailed(`Failed to parse build input as JSON: ${error.message}`);
-                return;
-              }
-
-              // Build commands is a JSON array of commands
-              if (Array.isArray(build)) {
-                commands = build;
-              }
-              // Build commands is a JSON object
-              else {
-                commands = build.commands ?? ["build"];
-                env = build.env ?? {};
-
-                if (build.artifact) {
-                  let buildArtifact = build.artifact;
-
-                  if (typeof buildArtifact === 'string' || Array.isArray(buildArtifact)) {
-                    buildArtifact = {
-                      paths: buildArtifact
-                    };
-                  }
-
-                  if (!buildArtifact || typeof buildArtifact !== 'object') {
-                    return core.setFailed('Build artifact must be a path, path array or options object');
-                  }
-
-                  if (typeof buildArtifact.paths === 'string') {
-                    buildArtifact.paths = buildArtifact.paths.split('\n');
-                  }
-                  if (!Array.isArray(buildArtifact.paths) || buildArtifact.paths.some(artifact => typeof artifact !== 'string')) {
-                    return core.setFailed('Build artifact paths must be a string or an array of strings');
-                  }
-
-                  buildArtifact.paths = buildArtifact.paths
-                    .map(artifact => artifact.trim())
-                    .filter(Boolean)
-                    .join('\n');
-
-                  if (!buildArtifact.paths) {
-                    return core.setFailed('No valid build artifact paths found');
-                  }
-
-                  // Generate a unique name for the artifact
-                  buildArtifact.name = `${process.env.GITHUB_JOB}-build-${process.env.GITHUB_RUN_ID}-${Math.random().toString(36).substring(2, 8)}`;
-
-                  core.setOutput('artifact', JSON.stringify(buildArtifact));
-                }
-              }
-            }
-
-            if (!Array.isArray(commands) || commands.some(command => typeof command !== 'string')) {
-              core.setFailed('Build commands array must only contain strings');
-              return;
-            }
-
-            if (!env || typeof env !== 'object' || Array.isArray(env)) {
-              return core.setFailed('Build env must be an object');
-            }
-
-            const sanitizedCommands = commands.map(command => command.trim()).filter(Boolean);
-            if (!sanitizedCommands.length) {
-              return core.setFailed('No build commands found');
-            }
-
-            core.setOutput('commands', sanitizedCommands.join('\n'));
-            core.setOutput('env', JSON.stringify(env));
-      - id: lint-options
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          LINT_INPUT: ${{ inputs.lint }}
-          CHECKS: ${{ inputs.checks }}
-        with:
-          script: |
-            const raw = process.env.LINT_INPUT.trim();
-            const enabled = process.env.CHECKS === 'true' && !['','false','null'].includes(raw);
-            if (enabled && raw !== 'true') {
-              const options = JSON.parse(raw);
-              if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['engines','command','arguments','source-sha','source-prefix'].includes(key))) throw new Error('Unknown lint options.');
-              const {arguments: args = [], engines = ['auto'], ...strings} = options;
-              for (const value of Object.values(strings)) if (typeof value !== 'string' || !value.trim()) throw new Error('Lint options must be nonempty strings.');
-              if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('lint.arguments must be an array of strings without null bytes.');
-              if (!Array.isArray(engines) || engines.some(engine => !['auto','biome','eslint','astro'].includes(engine)) || new Set(engines).size !== engines.length || (engines.includes('auto') && engines.length !== 1)) throw new Error('Invalid lint engines.');
-              if (!engines.length && !options.command) throw new Error('At least one lint check is required.');
-              if (args.length && !engines.includes('auto') && engines.length + Number(Boolean(options.command)) !== 1) throw new Error('arguments require exactly one lint check.');
-            }
-            core.setOutput('lint-enabled', enabled);
+  projects:
+    name: ${{ matrix.project.directory }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.prepare.outputs.projects) }}
+    uses: $/.github/workflows/__continuous-integration-project.yml
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    with:
+      ignore-scripts: ${{ inputs.ignore-scripts }}
+      runs-on: ${{ inputs.runs-on }}
+      build: ${{ matrix.project.build }}
+      package: ${{ inputs.package }}
+      checks: ${{ inputs.checks }}
+      lint: ${{ matrix.project.lint }}
+      test: ${{ matrix.project.test }}
+      working-directory: ${{ matrix.project.directory }}
+      container: ${{ inputs.container }}
+      distribution: ${{ matrix.project.distribution }}
+    secrets:
+      build-secrets: ${{ secrets.build-secrets }}
+      container-password: ${{ secrets.container-password }}
+      github-token: ${{ secrets.github-token }}
 
   code-ql:
     name: 🛡️ CodeQL Analysis
     if: inputs.checks == true && inputs.code-ql != ''
     permissions:
+      contents: read
       security-events: write
     runs-on: *ci-runner
     steps:
@@ -635,408 +413,3 @@ jobs:
     steps:
       - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-
-  lint:
-    if: needs.prepare.outputs.lint-enabled == 'true'
-    name: 👕 Lint
-    runs-on: *ci-runner
-    container: &ci-container
-      image: ${{ needs.prepare.outputs.container-image || '' }}
-      env: ${{ fromJSON(needs.prepare.outputs.container-env || '{}') }}
-      options: ${{ needs.prepare.outputs.container-options || ' ' }}
-      ports: ${{ fromJSON(needs.prepare.outputs.container-ports || '[]') }}
-      volumes: ${{ fromJSON(needs.prepare.outputs.container-volumes || '[]') }}
-      credentials: ${{ fromJSON(needs.prepare.outputs.container-username && format('{{"username":{0},"password":{1}}}',toJSON(needs.prepare.outputs.container-username),toJSON(secrets.container-password)) || '{}') }}
-    needs:
-      - prepare
-    permissions:
-      contents: read
-      packages: read
-      actions: read
-    steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - id: preparel-lint-options
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          LINT_INPUT: ${{ inputs.lint }}
-        with:
-          script: |
-            const lintInput = process.env.LINT_INPUT.trim();
-
-            let lintOptions = {};
-            if (lintInput && lintInput !== 'true') {
-              try {
-                const parsed = JSON.parse(lintInput);
-                lintOptions = { ...lintOptions, ...parsed };
-              } catch (error) {
-                core.setFailed(`Failed to parse lint input as JSON: ${error.message}`);
-                return;
-              }
-            }
-
-            core.setOutput('engines', lintOptions.engines || ['auto']);
-            core.setOutput('command', lintOptions.command || '');
-            core.setOutput('arguments', lintOptions.arguments || []);
-
-            core.setOutput('source-sha', lintOptions['source-sha'] || '');
-            core.setOutput('source-prefix', lintOptions['source-prefix'] || '');
-
-      - name: Run lint
-        uses: $/actions/lint
-        with:
-          ignore-scripts: ${{ inputs.ignore-scripts }}
-          working-directory: ${{ needs.prepare.outputs.working-directory }}
-          container: ${{ inputs.container != '' && 'true' || 'false' }}
-          command: ${{ steps.preparel-lint-options.outputs.command }}
-          engines: ${{ steps.preparel-lint-options.outputs.engines }}
-          arguments: ${{ steps.preparel-lint-options.outputs.arguments }}
-          path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          source-sha: ${{ steps.preparel-lint-options.outputs.source-sha }}
-          source-prefix: ${{ steps.preparel-lint-options.outputs.source-prefix }}
-
-  build:
-    if: inputs.checks == true && needs.prepare.outputs.build-commands != ''
-    name: 🏗️ Build
-    runs-on: *ci-runner
-    container: *ci-container
-    needs:
-      - prepare
-    permissions:
-      contents: read
-      packages: read
-    outputs:
-      artifact-id: ${{ steps.build.outputs.artifact-id }}
-    steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        if: inputs.container == ''
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - id: build-artifact
-        if: needs.prepare.outputs.build-artifact
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          WORKING_DIRECTORY: ${{ needs.prepare.outputs.working-directory }}
-          BUILD_ARTIFACT: ${{ needs.prepare.outputs.build-artifact }}
-        with:
-          script: |
-            const path = require('node:path');
-            const workingDirectory = path.resolve(process.env.GITHUB_WORKSPACE, process.env.WORKING_DIRECTORY);
-            const artifact = JSON.parse(process.env.BUILD_ARTIFACT);
-            artifact.paths = artifact.paths.split('\n').map(artifactPath => {
-              const fullPath = path.resolve(workingDirectory, artifactPath);
-              // Preserve the full directory layout used by artifact consumers.
-              return fullPath.replace(/\/([^/]+)/, '/*$1');
-            }).join('\n');
-            core.setOutput('artifact', JSON.stringify(artifact));
-
-      - id: build
-        uses: $/actions/build
-        with:
-          ignore-scripts: ${{ inputs.ignore-scripts }}
-          container: ${{ inputs.container != '' && 'true' || 'false' }}
-          working-directory: ${{ needs.prepare.outputs.working-directory }}
-          build-secrets: ${{ secrets.build-secrets }}
-          build-commands: ${{ needs.prepare.outputs.build-commands }}
-          build-env: ${{ needs.prepare.outputs.build-env }}
-          build-artifact: ${{ steps.build-artifact.outputs.artifact }}
-
-  test:
-    if: >-
-      ${{ !cancelled() && inputs.checks == true && inputs.test && needs.prepare.outputs.test-enabled == 'true' &&
-          needs.prepare.result == 'success' &&
-          (needs.build.result == 'success' ||
-           (needs.build.result == 'skipped' && needs.prepare.outputs.build-commands == '')) }}
-    name: ${{ needs.prepare.outputs.test-shards == '1' && '🧪 Test' || format('🧪 Test shard {0}/{1}', matrix.shard, needs.prepare.outputs.test-shards) }}
-    runs-on: *ci-runner
-    container: *ci-container
-    needs:
-      - prepare
-      - build
-    permissions:
-      contents: read
-      packages: read
-      actions: read
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJSON(needs.prepare.outputs.test-shards) }}
-      matrix: ${{ fromJSON(needs.prepare.outputs.test-matrix) }}
-    steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          artifact-ids: ${{ needs.build.outputs.artifact-id }}
-          path: "/"
-
-      - name: Run tests
-        uses: $/actions/test
-        with:
-          ignore-scripts: ${{ inputs.ignore-scripts }}
-          working-directory: ${{ needs.prepare.outputs.working-directory }}
-          container: ${{ inputs.container != '' && 'true' || 'false' }}
-          command: ${{ needs.prepare.outputs.test-command }}
-          engine: ${{ needs.prepare.outputs.test-engine }}
-          arguments: ${{ needs.prepare.outputs.test-arguments }}
-          shard: ${{ needs.prepare.outputs.test-shards != '1' && format('{0}/{1}', matrix.shard, needs.prepare.outputs.test-shards) || '' }}
-          shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
-          coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
-          path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          source-sha: ${{ needs.prepare.outputs.test-source-sha }}
-          source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
-
-  test-merge:
-    name: Merge test results
-    if: >-
-      ${{ !cancelled() && inputs.checks == true && inputs.test &&
-          needs.prepare.result == 'success' && needs.prepare.outputs.test-shards != '1' &&
-          (needs.test.result == 'success' || needs.test.result == 'failure') }}
-    needs: [prepare, build, test]
-    runs-on: *ci-runner
-    container: *ci-container
-    permissions:
-      contents: read
-      packages: read
-      actions: read
-    steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          artifact-ids: ${{ needs.build.outputs.artifact-id }}
-          path: "/"
-
-      - name: Merge test shards
-        uses: $/actions/test
-        with:
-          ignore-scripts: ${{ inputs.ignore-scripts }}
-          working-directory: ${{ needs.prepare.outputs.working-directory }}
-          container: ${{ inputs.container != '' && 'true' || 'false' }}
-          command: ${{ needs.prepare.outputs.test-merge-command }}
-          engine: ${{ needs.prepare.outputs.test-engine }}
-          arguments: ${{ needs.prepare.outputs.test-arguments }}
-          merge-shards: ${{ needs.prepare.outputs.test-shards }}
-          shard-group: ${{ format('ci-test-{0}-{1}-{2}', github.run_id, github.run_attempt, needs.prepare.outputs.test-group) }}
-          coverage: ${{ needs.prepare.outputs.test-coverage == 'true' && 'true' || 'false' }}
-          path-mapping: ${{ needs.prepare.outputs.path-mapping || '' }}
-          source-sha: ${{ needs.prepare.outputs.test-source-sha }}
-          source-prefix: ${{ needs.prepare.outputs.test-source-prefix }}
-
-      - name: Require successful shards
-        if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SHARD_RESULT: ${{ needs.test.result }}
-        with:
-          script: |
-            if (process.env.SHARD_RESULT !== 'success') {
-              core.setFailed('Every test shard must succeed, including setup and artifact upload.');
-            }
-
-  discover-packages:
-    name: Discover public packages
-    if: inputs.checks == true && needs.prepare.outputs.package-enabled == 'true'
-    needs: prepare
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      directories: ${{ steps.packages.outputs.directories }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: working-directory
-        uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          working-directory: ${{ needs.prepare.outputs.working-directory }}
-      - id: packages
-        uses: $/actions/package/discover
-        with:
-          working-directory: ${{ steps.working-directory.outputs.absolute-path }}
-          directories: ${{ needs.prepare.outputs.package-directories }}
-
-  package:
-    name: Create package ${{ matrix.directory }}
-    if: >-
-      ${{ !cancelled() && inputs.checks == true && needs.prepare.outputs.package-enabled == 'true' &&
-          needs.prepare.result == 'success' && needs.discover-packages.result == 'success' &&
-          (needs.build.result == 'success' ||
-           (needs.build.result == 'skipped' && needs.prepare.outputs.build-commands == '')) }}
-    needs: [prepare, discover-packages, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        directory: ${{ fromJSON(needs.discover-packages.outputs.directories) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: setup-node
-        uses: $/actions/setup-node
-        with:
-          working-directory: ${{ inputs.working-directory }}
-          install-dependencies: "false"
-      - name: Link pnpm workspace dependencies
-        if: steps.setup-node.outputs.package-manager == 'pnpm'
-        working-directory: ${{ inputs.working-directory }}
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Package prepared files
-        id: package
-        uses: $/actions/package/create
-        with:
-          working-directory: ${{ inputs.working-directory }}
-          package-directory: ${{ matrix.directory }}
-          build-artifact-id: ${{ needs.build.outputs.artifact-id }}
-          build-artifact-path: /
-      - name: Record package artifact
-        id: report
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          DIRECTORY: ${{ matrix.directory }}
-          PROJECT: ${{ inputs.working-directory }}
-          ARTIFACT_ID: ${{ steps.package.outputs.package-tarball-artifact-id }}
-          TARBALL: ${{ steps.package.outputs.package-tarball-path }}
-        with:
-          script: |
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const report = path.join(process.env.RUNNER_TEMP, `${process.env.ARTIFACT_ID}.json`);
-            fs.writeFileSync(report, JSON.stringify({ directory: process.env.DIRECTORY, project: process.env.PROJECT, artifactId: process.env.ARTIFACT_ID, tarball: path.basename(process.env.TARBALL), attempt: Number(process.env.GITHUB_RUN_ATTEMPT) }));
-            core.setOutput('path', report);
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ needs.prepare.outputs.package-manifest-prefix }}-${{ steps.package.outputs.package-tarball-artifact-id }}
-          path: ${{ steps.report.outputs.path }}
-          if-no-files-found: error
-
-  package-manifests:
-    name: Collect package artifacts
-    if: >-
-      ${{ !cancelled() && inputs.checks == true && needs.prepare.outputs.package-enabled == 'true' &&
-          needs.prepare.result == 'success' && needs.discover-packages.result == 'success' &&
-          needs.package.result == 'success' }}
-    needs: [prepare, discover-packages, package]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      artifact-id: ${{ steps.collect.outputs.artifact-id }}
-      artifacts: ${{ steps.collect.outputs.artifacts }}
-      artifact-ids: ${{ steps.collect.outputs.artifact-ids }}
-      matrix: ${{ steps.collect.outputs.matrix }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ${{ needs.prepare.outputs.package-manifest-prefix }}-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/package-validation
-      - id: collect
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          DIRECTORIES: ${{ needs.discover-packages.outputs.directories }}
-          PROJECT: ${{ inputs.working-directory }}
-          REPORT_DIRECTORY: ${{ runner.temp }}/package-validation
-        with:
-          script: |
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const directories = JSON.parse(process.env.DIRECTORIES);
-            const files = await (await glob.create(path.join(process.env.REPORT_DIRECTORY, '*.json'), { followSymbolicLinks: false, matchDirectories: false })).glob();
-            const reports = files.map(file => JSON.parse(fs.readFileSync(file, 'utf8'))).filter(report => report.project === process.env.PROJECT);
-            const matrix = directories.map(directory => {
-              const matches = reports.filter(report => report.directory === directory).sort((a, b) => b.attempt - a.attempt);
-              const latest = matches[0];
-              if (!latest || !/^[1-9][0-9]*$/.test(latest.artifactId) || !Number.isSafeInteger(Number(latest.artifactId)) || !/^[a-zA-Z0-9._-]+\.tgz$/.test(latest.tarball || '') ||
-                  !Number.isSafeInteger(latest.attempt) || latest.attempt < 1 ||
-                  (matches[1] && latest.attempt === matches[1].attempt)) {
-                throw new Error(`Expected one package artifact for ${directory}.`);
-              }
-              return { directory, artifactId: latest.artifactId, tarball: latest.tarball };
-            });
-            const artifacts = Object.fromEntries(matrix.map(item => [item.directory, item.artifactId]));
-            core.setOutput('matrix', matrix);
-            core.setOutput('artifact-ids', matrix.map(item => item.artifactId).join(','));
-            core.setOutput('artifacts', artifacts);
-            if (directories.length === 1) core.setOutput('artifact-id', artifacts[directories[0]]);
-
-  package-validation:
-    name: Validate package ${{ matrix.directory }}
-    if: ${{ !cancelled() && needs.package-manifests.result == 'success' }}
-    needs: [prepare, package-manifests]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.package-manifests.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-node
-        with:
-          working-directory: ${{ inputs.working-directory }}
-          install-dependencies: "false"
-      - name: Download workspace tarballs
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
-        with:
-          artifact-ids: ${{ needs.package-manifests.outputs.artifact-ids }}
-          path: ${{ runner.temp }}/workspace-tarballs
-          skip-decompress: true
-          merge-multiple: true
-      - id: tarballs
-        name: Locate package and dependency tarballs
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          TARBALL_NAME: ${{ matrix.tarball }}
-        with:
-          script: |
-            const path = require('node:path');
-            const files = await (await glob.create(path.join(process.env.RUNNER_TEMP, 'workspace-tarballs', '**/*.tgz'), {
-              followSymbolicLinks: false, matchDirectories: false,
-            })).glob();
-            const matches = files.filter(file => path.basename(file) === process.env.TARBALL_NAME);
-            if (matches.length !== 1) throw new Error('Expected exactly one target package tarball.');
-            core.setOutput('target', matches[0]);
-            core.setOutput('dependencies', files.filter(file => file !== matches[0]));
-      - name: Test the package as a consumer
-        uses: $/actions/package/test
-        with:
-          working-directory: ${{ inputs.working-directory }}
-          tarball-path: ${{ steps.tarballs.outputs.target }}
-          dependency-tarballs: ${{ steps.tarballs.outputs.dependencies }}
-          commands: ${{ needs.prepare.outputs.package-tests }}
-          test-project: ${{ needs.prepare.outputs.package-test-project }}
-      - name: Validate npm publication without publishing
-        uses: $/actions/package/publish
-        with:
-          package-tarball-artifact-id: ${{ matrix.artifactId }}
-          dry-run: "true"
-          provenance: "false"
-          github-token: ""
-
-  package-results:
-    name: Report validated packages
-    if: ${{ !cancelled() && needs.package-validation.result == 'success' }}
-    needs: [package-manifests, package-validation]
-    runs-on: ubuntu-latest
-    permissions: {}
-    outputs:
-      artifact-id: ${{ needs.package-manifests.outputs.artifact-id }}
-      artifacts: ${{ needs.package-manifests.outputs.artifacts }}
-    steps:
-      - run: echo "All package validations passed."

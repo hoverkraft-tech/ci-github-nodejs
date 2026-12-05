@@ -5,7 +5,7 @@
   "description": "Report definition bundled for the lint action",
   "scripts": {
     "test": "node --test src/*.test.cjs",
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && ncc build src/index.js --out dist --target es2022 --no-cache --license licenses.txt"
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && ncc build src/index.js --out dist --target es2022 --no-cache --minify --license licenses.txt"
   },
   "engines": {
     "node": ">=24.0.0"

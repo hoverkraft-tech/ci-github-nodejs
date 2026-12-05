@@ -6,22 +6,6 @@ on:
 permissions: {}
 
 jobs:
-  unit-tests:
-    name: Test test action source
-    uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-      security-events: write
-    with:
-      working-directory: actions/test
-      build: ""
-      lint: ""
-      code-ql: ""
-      dependency-review: false
-      test: '{"engine":"node:test","arguments":["--test-coverage-include=src/**","--test-coverage-exclude=src/**/*.test.cjs","src/*.test.cjs"]}'
-
   test-report:
     runs-on: ubuntu-latest
     permissions:

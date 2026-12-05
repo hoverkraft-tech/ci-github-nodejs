@@ -120,13 +120,18 @@ and Git available, including in CI containers. Publish the artifacts once from t
 outer workflow. See [continuous integration](../../.github/workflows/continuous-integration.md#report-publication)
 for publication and the separate completion gate.
 
+Automatic presets preserve arguments from simple `node --test`, `vitest run`
+and `jest` package scripts, including test file selection and configuration.
+CI supplies reporter options. Scripts with hooks, shell orchestration or custom
+reporters require an explicit command producing reports in CI_REPORTS_DIR.
+
 <!-- overview:end -->
 <!-- usage:start -->
 
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/test@36be3d131d95b6a0987a8819b7846f52369b8aac # feat/native-github-coverage
+- uses: hoverkraft-tech/ci-github-nodejs/actions/test@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.

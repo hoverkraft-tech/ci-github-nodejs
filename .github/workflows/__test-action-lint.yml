@@ -6,22 +6,6 @@ on:
 permissions: {}
 
 jobs:
-  unit-tests:
-    name: Test lint action source
-    uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-      security-events: write
-    with:
-      working-directory: actions/lint
-      build: ""
-      lint: ""
-      code-ql: ""
-      dependency-review: false
-      test: '{"engine":"node:test","arguments":["src/*.test.cjs"]}'
-
   lint-report:
     name: Validate native lint outputs
     runs-on: ubuntu-latest

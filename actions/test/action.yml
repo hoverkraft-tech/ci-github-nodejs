@@ -1,3 +1,7 @@
+# Automatic presets preserve arguments from simple `node --test`, `vitest run`
+# and `jest` package scripts, including test file selection and configuration.
+# CI supplies reporter options. Scripts with hooks, shell orchestration or custom
+# reporters require an explicit command producing reports in CI_REPORTS_DIR.
 name: "Test"
 description: |
   Run a native test preset or a project command and validate its reports before publication.

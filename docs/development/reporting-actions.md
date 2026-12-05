@@ -23,11 +23,12 @@ npm test --prefix actions/test
 npm run build --prefix actions/test
 ```
 
-Commit the updated distribution. Common's
-[`test-action-distributions.yml`](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/test-action-distributions.md)
-discovers action manifests with a build script, rebuilds once and verifies the
-committed output. It tests isolated bundles on a host and in a Node.js container,
-using `test` by default. Keep `test:distribution` only for a different suite.
+Commit the updated distribution. The Node.js continuous-integration workflow
+runs every action package from one call. It builds packages declaring a build
+script, verifies committed output and tests isolated bundles on a host and in a
+Node.js container. The normal test script supplies file selection and runner
+options; CI adds native reporters. Keep `test:distribution` only for a different
+bundle contract suite. Repository security checks run once.
 Dedicated lint and test workflows verify actual native report retention.
 The outer `publish-ci-reports.yml` workflow handles publication.
 See the [lint action](../../actions/lint/README.md) and
