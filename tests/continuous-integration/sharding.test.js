@@ -12,7 +12,7 @@ import shardsModule from "../../actions/test/TestShards.cjs";
 
 const { TestShards } = shardsModule;
 const require = createRequire(import.meta.url);
-const { TestCommand } = require("../../actions/test/src/TestCommand.cjs");
+const { TestCommand } = require("../../actions/test/dist/index.js");
 const packageDirectory = fileURLToPath(new URL(".", import.meta.url));
 const actionDirectory = fileURLToPath(
   new URL("../../actions/test", import.meta.url),

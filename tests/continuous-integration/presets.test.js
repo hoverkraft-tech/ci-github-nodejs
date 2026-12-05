@@ -8,8 +8,8 @@ import { describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 
 const require = createRequire(import.meta.url);
-const { TestCommand } = require("../../actions/test/src/TestCommand.cjs");
-const { LintCommand } = require("../../actions/lint/src/LintCommand.cjs");
+const { TestCommand } = require("../../actions/test/dist/index.js");
+const { LintCommand } = require("../../actions/lint/dist/index.js");
 const execCommand = "npm exec --offline --no --";
 
 const fixture = (t, files) => {
