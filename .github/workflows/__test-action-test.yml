@@ -20,7 +20,7 @@ jobs:
       lint: ""
       code-ql: ""
       dependency-review: false
-      test: '{"engine":"node:test","arguments":["src/*.test.cjs"]}'
+      test: '{"engine":"node:test","arguments":["--test-coverage-include=src/**","--test-coverage-exclude=src/**/*.test.cjs","src/*.test.cjs"]}'
 
   test-report:
     runs-on: ubuntu-latest

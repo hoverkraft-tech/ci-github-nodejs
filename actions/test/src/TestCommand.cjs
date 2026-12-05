@@ -48,9 +48,10 @@ const TestCommand = {
       engine
     ];
     const options = preset.arguments(report);
-    return engine === "node:test"
-      ? { command: "node", args: [...options, ...args] }
-      : { command: execCommand, args: [engine, ...options, ...args] };
+    return {
+      command: execCommand,
+      args: [engine === "node:test" ? "node" : engine, ...options, ...args],
+    };
   },
 
   detect(manifest) {

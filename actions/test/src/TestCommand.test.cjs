@@ -81,6 +81,13 @@ describe("TestCommand", () => {
     it(`runs native Node reports with coverage=${coverage} and failure=${fails}`, (t) => {
       // Arrange
       const directory = project(t, { scripts: { test: "node --test" } });
+      const binaries = path.join(directory, "node_modules", ".bin");
+      fs.mkdirSync(binaries, { recursive: true });
+      fs.writeFileSync(
+        path.join(binaries, "fixture-tool"),
+        "#!/usr/bin/env node\nprocess.stdout.write('local tool');\n",
+        { mode: 0o700 },
+      );
       const reports = path.join(directory, "reports with spaces");
       fs.mkdirSync(reports);
       fs.writeFileSync(
@@ -89,10 +96,11 @@ describe("TestCommand", () => {
       );
       fs.writeFileSync(
         path.join(directory, "selected.spec.cjs"),
-        `require('node:test').test('selected test', () => require('node:assert/strict').equal(require('./source.cjs')(1), ${fails ? 3 : 2}));\n`,
+        `require('node:test').test('selected test', () => { require('node:assert/strict').equal(require('node:child_process').execFileSync('fixture-tool', {encoding:'utf8'}), 'local tool'); require('node:assert/strict').equal(require('./source.cjs')(1), ${fails ? 3 : 2}); });\n`,
       );
       const invocation = TestCommand.create({
         project: directory,
+        execCommand: "npm exec --offline --no --",
         directory: reports,
         coverage,
         args: ["selected.spec.cjs"],
@@ -102,7 +110,8 @@ describe("TestCommand", () => {
       delete env.NODE_TEST_CONTEXT;
       delete env.NODE_V8_COVERAGE;
       // Act
-      const result = spawnSync(invocation.command, invocation.args, {
+      const [command, ...prefix] = invocation.command.split(" ");
+      const result = spawnSync(command, [...prefix, ...invocation.args], {
         cwd: directory,
         encoding: "utf8",
         env,
