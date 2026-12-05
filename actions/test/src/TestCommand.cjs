@@ -63,7 +63,7 @@ const TestCommand = {
     if (engine === "node:test" && execCommand.startsWith("npm exec ")) {
       return {
         command: "npm exec --offline --no --call",
-        args: [quote(invocation)],
+        args: [quote(["env", "-u", "npm_config_call", ...invocation])],
       };
     }
     return { command: execCommand, args: invocation };

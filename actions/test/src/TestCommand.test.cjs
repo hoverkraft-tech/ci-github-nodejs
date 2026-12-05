@@ -100,7 +100,7 @@ describe("TestCommand", () => {
       );
       fs.writeFileSync(
         path.join(directory, "selected.spec.cjs"),
-        `require('node:test').test('selected test', () => { require('node:assert/strict').equal(require('node:child_process').execFileSync('fixture-tool', {encoding:'utf8'}), 'local tool'); require('node:assert/strict').equal(require('./source.cjs')(1), ${fails ? 3 : 2}); });\n`,
+        `require('node:test').test('selected test', () => { require('node:assert/strict').equal(require('node:child_process').execFileSync('npm', ['exec', '--offline', '--no', '--', 'fixture-tool'], {encoding:'utf8'}), 'local tool'); require('node:assert/strict').equal(require('./source.cjs')(1), ${fails ? 3 : 2}); });\n`,
       );
       fs.writeFileSync(
         path.join(directory, "unselected.test.cjs"),
