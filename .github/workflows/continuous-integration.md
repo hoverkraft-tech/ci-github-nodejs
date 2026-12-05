@@ -54,6 +54,14 @@ and custom diagnostics, and the [test action](../../actions/test/README.md#engin
 for Vitest, Jest, Node's runner, custom reporter configuration and Vitest shards.
 Both actions also accept `engine`, `command` and a JSON array of `arguments` directly.
 
+### Action distributions
+
+For action packages declaring a build script, CI uploads the successful build
+before verifying committed dist/ and tests the bundle in isolation. Configure
+Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
+to commit generated output for allowed dependency PRs. No separate rebuild
+workflow is needed.
+
 ### Report publication
 
 Producer calls require `actions: read` and `contents: read`. Lint and test actions

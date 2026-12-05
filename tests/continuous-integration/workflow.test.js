@@ -222,6 +222,20 @@ for (const [input, commands] of [
   });
 }
 
+test("canonicalizes package paths for distribution collection", async () => {
+  for (const [directory, expected] of [
+    ["./", "."],
+    ["./actions/test/", "actions/test"],
+  ]) {
+    const result = await runScript("prepare", "build-variables", {
+      BUILD_INPUT: "build",
+      WORKING_DIRECTORY: directory,
+    });
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.outputs["working-directory"], expected);
+  }
+});
+
 for (const input of [
   "{bad json",
   '["build", 1]',

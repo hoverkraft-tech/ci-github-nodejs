@@ -29,6 +29,9 @@ Add new package directories to the matrix in `__checks.yml`. It builds packages 
 Node.js container. The normal test script supplies file selection and runner
 options; CI adds native reporters. Keep `test:distribution` only for a different
 bundle contract suite. Repository security checks run once.
+Normal PR CI uploads successful build output before the stale-distribution check.
+The [trusted writer](../../.github/workflows/__commit-action-distributions.yml)
+validates and commits it for allowed dependency PRs; no separate rebuild runs.
 Dedicated lint and test workflows verify actual native report retention.
 The outer `publish-ci-reports.yml` workflow handles publication.
 See the [lint action](../../actions/lint/README.md) and

@@ -24,6 +24,14 @@
 # for Vitest, Jest, Node's runner, custom reporter configuration and Vitest shards.
 # Both actions also accept `engine`, `command` and a JSON array of `arguments` directly.
 #
+# ### Action distributions
+#
+# For action packages declaring a build script, CI uploads the successful build
+# before verifying committed dist/ and tests the bundle in isolation. Configure
+# Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
+# to commit generated output for allowed dependency PRs. No separate rebuild
+# workflow is needed.
+#
 # ### Report publication
 #
 # Producer calls require `actions: read` and `contents: read`. Lint and test actions
@@ -526,7 +534,7 @@ jobs:
           script: |
             const path = require('node:path');
 
-            const workingDirectory = path.normalize(process.env.WORKING_DIRECTORY || '.');
+            const workingDirectory = path.normalize(process.env.WORKING_DIRECTORY || '.').replace(/\/$/, '') || '.';
             core.setOutput('working-directory', workingDirectory);
             const buildInput = process.env.BUILD_INPUT.trim();
             if (!buildInput) {
@@ -795,6 +803,13 @@ jobs:
           build-env: ${{ needs.prepare.outputs.build-env }}
           build-artifact: ${{ steps.build-artifact.outputs.artifact }}
 
+      - name: Collect built action distribution
+        if: needs.prepare.outputs.distribution == 'true' && github.event_name == 'pull_request'
+        uses: hoverkraft-tech/ci-github-common/actions/action-distributions@f19f395c695e952a5b751b107db5a3e50807a74f # PR #701 (unreleased)
+        with:
+          operation: collect
+          working-directories: ${{ needs.prepare.outputs.working-directory }}
+
       - name: Verify the committed action distribution
         if: needs.prepare.outputs.distribution == 'true'
         shell: bash
@@ -828,7 +843,7 @@ jobs:
         with:
           working-directory: ${{ inputs.working-directory }}
           ignore-scripts: ${{ inputs.ignore-scripts }}
-      - uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@18450246417fff4c1355777b28dcbc21b135161f # PR #701 (unreleased)
+      - uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@f19f395c695e952a5b751b107db5a3e50807a74f # PR #701 (unreleased)
         with:
           working-directory: ${{ inputs.working-directory }}
 
