@@ -11,18 +11,12 @@ import { parse } from "yaml";
 const repository = new URL("../../", import.meta.url);
 const readYaml = (file) =>
   parse(readFileSync(new URL(file, repository), "utf8"));
-const publicWorkflow = readYaml(".github/workflows/continuous-integration.yml");
-const workflow = readYaml(
-  ".github/workflows/__continuous-integration-project.yml",
-);
-Object.assign(workflow.jobs, {
-  "code-ql": publicWorkflow.jobs["code-ql"],
-  "dependency-review": publicWorkflow.jobs["dependency-review"],
-});
+const workflow = readYaml(".github/workflows/continuous-integration.yml");
 const defaults = Object.fromEntries(
-  Object.entries(publicWorkflow.on.workflow_call.inputs).map(
-    ([name, input]) => [name, input.default],
-  ),
+  Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
+    name,
+    input.default,
+  ]),
 );
 Object.assign(defaults, { build: "build", lint: "true", test: "true" });
 const require = createRequire(import.meta.url);
@@ -596,125 +590,102 @@ test("local reusable workflow callers only supply supported inputs and sufficien
   }
 });
 
-async function discover(t, packages, inputs = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-projects-"));
+async function projectOptions(t, manifest, inputs = {}, action = false) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-project-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const [directory, manifest] of Object.entries(packages)) {
-    fs.mkdirSync(path.join(root, directory), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, directory, "package.json"),
-      JSON.stringify(manifest),
-    );
-    if (manifest.scripts?.test)
-      fs.writeFileSync(
-        path.join(root, directory, "index.js"),
-        "module.exports = 42;\n",
-      );
-    if (directory.startsWith("actions/"))
-      fs.writeFileSync(
-        path.join(root, directory, "action.yml"),
-        "name: fixture",
-      );
-  }
+  fs.mkdirSync(path.join(root, "app"));
+  fs.writeFileSync(
+    path.join(root, "app/package.json"),
+    JSON.stringify(manifest),
+  );
+  if (action)
+    fs.writeFileSync(path.join(root, "app/action.yml"), "name: fixture");
   const config = Object.fromEntries(
-    Object.entries(publicWorkflow.on.workflow_call.inputs).map(
-      ([name, input]) => [name, input.default],
-    ),
+    Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
   );
   const outputs = {};
-  const step = publicWorkflow.jobs.prepare.steps.find(
-    (item) => item.id === "projects",
+  const step = workflow.jobs.prepare.steps.find(
+    (item) => item.id === "project",
   );
   await runInNewContext(`(async () => { ${step.with.script} })()`, {
     require,
     process: {
       env: {
         GITHUB_WORKSPACE: root,
-        CONFIGURATION: JSON.stringify({ ...config, ...inputs }),
+        CONFIGURATION: JSON.stringify({
+          ...config,
+          "working-directory": "app",
+          ...inputs,
+        }),
       },
     },
     core: {
-      info: () => {},
       setOutput: (name, value) => {
-        outputs[name] = JSON.parse(JSON.stringify(value));
+        outputs[name] = value;
       },
     },
   });
   return outputs;
 }
 
-test("discovers action projects and derives optional checks without scanning generated dependencies", async (t) => {
-  const result = await discover(t, {
-    "actions/bundle": {
-      scripts: { build: "ncc build index.js", test: "node --test" },
-    },
-    "actions/source": { scripts: { test: "node --test selected.test.js" } },
-    "actions/bundle/node_modules/unused": { scripts: { build: "fail" } },
-    "actions/bundle/dist": {},
-  });
-  assert.deepEqual(result, {
-    single: false,
-    projects: [
-      {
-        directory: "actions/bundle",
-        build: "build",
-        lint: "",
-        test: "true",
-        distribution: true,
-      },
-      {
-        directory: "actions/source",
-        build: "",
-        lint: "",
-        test: "true",
-        distribution: false,
-      },
-    ],
-  });
-});
-
-test("keeps workspace roots together and preserves explicitly required commands", async (t) => {
-  const result = await discover(
-    t,
-    { ".": { workspaces: ["packages/*"] }, "actions/nested": {} },
-    { build: "compile", lint: "true", test: '{"command":"contract"}' },
-  );
-  assert.deepEqual(result.projects, [
+test("optional checks follow package capabilities, while explicit commands remain required", async (t) => {
+  assert.deepEqual(
+    await projectOptions(t, { scripts: { test: "node --test" } }),
     {
-      directory: ".",
+      build: "",
+      lint: "",
+      test: "true",
+      distribution: false,
+    },
+  );
+  assert.deepEqual(
+    await projectOptions(
+      t,
+      { scripts: { build: "ncc build index.js", test: "node --test" } },
+      {},
+      true,
+    ),
+    {
+      build: "build",
+      lint: "",
+      test: "true",
+      distribution: true,
+    },
+  );
+  assert.deepEqual(
+    await projectOptions(
+      t,
+      {},
+      { build: "compile", lint: "true", test: '{"command":"contract"}' },
+    ),
+    {
       build: "compile",
       lint: "true",
       test: '{"command":"contract"}',
       distribution: false,
     },
-  ]);
-  assert.equal(result.single, true);
-  await assert.rejects(
-    discover(t, { "actions/a": {}, "actions/b": {} }, { package: "true" }),
-    /single project/,
   );
 });
 
-test("resolves container defaults from the verified source and does not require disabled check files", async (t) => {
-  const result = await discover(
+test("container defaults use the source mapping and disabled checks need no application files", async (t) => {
+  const result = await projectOptions(
     t,
-    { app: { scripts: { test: "node --test" } } },
+    { scripts: { test: "node --test" } },
     {
-      container: "example/image",
+      container: '{"image":"example/image","pathMapping":{"/app":"app"}}',
       "working-directory": "/app",
-      test: '{"source-prefix":"app"}',
     },
   );
-  assert.equal(result.projects[0].build, "");
-  assert.equal(result.projects[0].test, '{"source-prefix":"app"}');
-  const disabled = await discover(
+  assert.equal(result.test, "true");
+  assert.equal(result.build, "");
+  assert.equal(result.distribution, false);
+  const disabled = await projectOptions(
     t,
     {},
-    {
-      checks: false,
-      container: "example/image",
-      "working-directory": "/missing",
-    },
+    { checks: false, "working-directory": "/missing" },
   );
-  assert.equal(disabled.projects[0].distribution, false);
+  assert.equal(disabled.distribution, false);
 });

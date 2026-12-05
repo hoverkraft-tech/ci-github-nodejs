@@ -24,8 +24,8 @@ npm run build --prefix actions/test
 ```
 
 Commit the updated distribution. The Node.js continuous-integration workflow
-runs every action package from one call. It builds packages declaring a build
-script, verifies committed output and tests isolated bundles on a host and in a
+runs each action package selected by the caller's native GitHub matrix.
+Add new package directories to the matrix in `__checks.yml`. It builds packages declaring a build script, verifies committed output and tests isolated bundles on a host and in a
 Node.js container. The normal test script supplies file selection and runner
 options; CI adds native reporters. Keep `test:distribution` only for a different
 bundle contract suite. Repository security checks run once.

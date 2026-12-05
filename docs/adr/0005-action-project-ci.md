@@ -4,7 +4,7 @@
 - Date: 2026-12-05
 - Partially supersedes [ADR 0002](0002-lightweight-ci-preparation.md).
 
-## Decision
+## Original decision (superseded)
 
 Use `continuous-integration.yml` for applications and action packages. At the
 repository root, a package manifest selects one project, preserving workspace
@@ -36,3 +36,16 @@ discovered actions. Workspace package aggregation within one project is unchange
 Keep read-only dependency rebuilds separate from CI and the trusted workflow_run
 writer. A stale distribution must fail CI while the repair builder can succeed.
 The writer never checks out or executes pull request code.
+
+## Revised decision: native caller matrix
+
+The extra internal workflow duplicated the public input contract and introduced
+project discovery that GitHub's caller matrix already handles. Remove that layer.
+Keep one `continuous-integration.yml` implementation and select each independent
+package with its existing `working-directory` input. Repository callers list their
+packages once in a native matrix and enable security scans on its first entry.
+
+Package scripts still select optional checks. Explicit commands remain required.
+Normal builds verify committed bundles; the existing isolation action tests them.
+No extra public inputs, shared package or custom matrix generator are introduced.
+Adding an action package requires adding its directory to the caller matrix.

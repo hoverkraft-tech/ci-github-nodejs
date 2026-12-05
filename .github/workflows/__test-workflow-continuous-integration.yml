@@ -211,7 +211,7 @@ jobs:
           script: |
             const assert = require('node:assert/strict');
             const fs = require('node:fs');
-            const workflow = fs.readFileSync('.github/workflows/__continuous-integration-project.yml', 'utf8');
+            const workflow = fs.readFileSync('.github/workflows/continuous-integration.yml', 'utf8');
             const step = workflow.split('      - id: package-config\n')[1]?.split('\n      - ')[0];
             assert.ok(step, 'Package configuration step must exist');
             const script = step.split('          script: |\n')[1]?.replace(/^ {12}/gm, '');

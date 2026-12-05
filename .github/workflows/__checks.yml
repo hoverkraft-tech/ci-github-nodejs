@@ -23,12 +23,27 @@ jobs:
       statuses: write
 
   continuous-integration:
+    name: CI (${{ matrix.directory }})
+    strategy:
+      fail-fast: false
+      matrix:
+        directory:
+          - actions/lint
+          - actions/package/restore
+          - actions/release/finalize
+          - actions/release/prepare
+          - actions/release/verify
+          - actions/test
     uses: $/.github/workflows/continuous-integration.yml
     permissions:
       actions: read
       contents: read
       packages: read
       security-events: write
+    with:
+      working-directory: ${{ matrix.directory }}
+      code-ql: ${{ strategy.job-index == 0 && 'typescript' || '' }}
+      dependency-review: ${{ strategy.job-index == 0 }}
 
   test-release:
     name: Test release preparation and recovery
