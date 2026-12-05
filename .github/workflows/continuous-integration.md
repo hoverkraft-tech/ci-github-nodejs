@@ -30,38 +30,6 @@
 
 Workflow to run Node.js checks, builds and package validation.
 
-### Lint and test commands
-
-Use the workflow defaults for automatic engine selection. An existing `lint:ci`
-or `test:ci` script takes precedence. Otherwise, the actions select an unambiguous
-supported engine and configure native reports. Choose an engine explicitly when needed:
-
-```yaml
-with:
-  test: '{"engine":"vitest"}'
-  lint: '{"engines":["biome","astro"],"command":"humanize:check"}'
-```
-
-Presets use installed tools and project configuration. For custom orchestration,
-select a package script, for example `test: '{"command":"test:integration"}'`.
-Commands write supported native outputs into `CI_REPORTS_DIR` and test commands
-honor `CI_TEST_COVERAGE`. The actions discover and validate reports automatically.
-Missing or malformed required reports fail the producer; available reports are
-retained after failures. Callers do not configure report filenames or artifact lists.
-
-See the [lint action](../../actions/lint/README.md#engine-presets) for Biome, ESLint and Astro
-and custom diagnostics, and the [test action](../../actions/test/README.md#engine-presets)
-for Vitest, Jest, Node's runner, custom reporter configuration and Vitest shards.
-Both actions also accept `engine`, `command` and a JSON array of `arguments` directly.
-
-### Action distributions
-
-For action packages declaring a build script, CI uploads the successful build
-before verifying committed dist/ and tests the bundle in isolation. Configure
-Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
-to commit generated output for allowed dependency PRs. No separate rebuild
-workflow is needed.
-
 ### Report publication
 
 Producer calls require `actions: read` and `contents: read`. Lint and test actions
@@ -70,9 +38,6 @@ upload validated artifacts; the caller publishes them once with Common's
 write permissions and provider credentials only on that outer call.
 Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
 for the caller workflow, permissions and separate completion gate.
-
-Prebuilt CI containers must include Git. They require a checkout for source verification and
-`test.source-sha` plus `test.source-prefix` identifying the tested source.
 
 ### Permissions
 
@@ -134,6 +99,9 @@ jobs:
       runs-on: '["ubuntu-latest"]'
 
       # Defaults to auto: run the build script when declared. Explicit commands remain required.
+      # Action packages upload successful builds before verifying committed dist/ and testing
+      # the bundle in isolation. Configure Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
+      # to commit output for allowed dependency PRs; no separate rebuild workflow is needed.
       # Build parameters. Accepts newline-separated commands, a JSON array, or a JSON object.
       # An empty or whitespace-only string skips the build job; tests and optional packaging can run without it.
       # For string, provide a list of commands to run during the build step, one per line.
@@ -187,11 +155,17 @@ jobs:
       # Default: `true`
       checks: true
 
-      # Lint options: engines (`biome`, `eslint`, `astro`), command and arguments.
-      # Auto skips packages without lint scripts or tools. True requires lint.
-      # Auto prefers lint:ci, otherwise selects one declared engine.
-      # Explicit presets can accompany a custom command. Arguments require one check.
-      # Each check retains native reports. Empty disables lint.
+      # Lint options as JSON: engines (`biome`, `eslint`, `astro`), command and arguments.
+      # Auto skips packages without lint scripts or tools. True requires lint; empty disables it.
+      # Auto prefers lint:ci, otherwise selects one unambiguous declared engine. Explicit presets
+      # can accompany a custom command. Arguments require exactly one check.
+      #
+      # Example: `{"engines":["biome","astro"],"command":"humanize:check"}`.
+      # Presets configure native reports. Custom scripts write supported diagnostics into their
+      # CI_REPORTS_DIR; missing or malformed reports fail the producer. Available reports are
+      # retained after failures, without configuring report filenames or artifact lists.
+      # See the [lint action inputs](../../actions/lint/README.md#inputs) for engine behavior.
+      #
       # Default: `auto`
       lint: auto
 
@@ -221,12 +195,20 @@ jobs:
       # Default: `true`
       dependency-review: true
 
-      # Test options: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,
+      # Test options as JSON: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,
       # coverage (default true), shards and merge-command.
-      # Auto skips packages without tests or tools. True requires tests.
-      # Auto prefers test:ci, then preserves supported test-script arguments.
-      # Presets configure reporters; custom commands write into CI_REPORTS_DIR.
-      # Containers also require source-sha and source-prefix. Empty disables tests.
+      # Auto skips packages without tests or tools. True requires tests; empty disables them.
+      # Auto prefers test:ci, otherwise preserves supported test-script arguments and file selection.
+      # Presets use installed tools and project configuration and add native reporters.
+      #
+      # Examples: `{"engine":"vitest"}` or `{"command":"test:integration"}` for custom orchestration.
+      # Custom scripts write supported native outputs into CI_REPORTS_DIR and honor CI_TEST_COVERAGE.
+      # Reports are discovered and validated automatically, including after failures. Callers do
+      # not configure report filenames or artifact lists. Containers also require source-sha and
+      # source-prefix identifying the tested source.
+      # See the [test action inputs](../../actions/test/README.md#inputs) for presets, custom
+      # reporter configuration and Vitest shards.
+      #
       # Default: `auto`
       test: auto
 
@@ -280,7 +262,9 @@ jobs:
       # See https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/run-jobs-in-a-container.
       #
       # When specified, steps will execute inside this container instead of checking out code.
-      # The container should have the project code and dependencies pre-installed.
+      # The container should have the project code, dependencies and Git pre-installed.
+      # CI checks out source separately to verify reports. Set test.source-sha and
+      # test.source-prefix to identify the tested revision and repository directory.
       container: ""
 ````
 
@@ -302,6 +286,9 @@ jobs:
 | **`runs-on`**           | JSON array of runner(s) to use.                                                                                                                                                                                                                                                                                                                                                                     | **false**    | **string**  | `["ubuntu-latest"]` |
 |                         | See <https://docs.github.com/en/actions/using-jobs/choosing-the-runner-for-a-job>.                                                                                                                                                                                                                                                                                                                  |              |             |                     |
 | **`build`**             | Defaults to auto: run the build script when declared. Explicit commands remain required.                                                                                                                                                                                                                                                                                                            | **false**    | **string**  | `auto`              |
+|                         | Action packages upload successful builds before verifying committed dist/ and testing                                                                                                                                                                                                                                                                                                               |              |             |                     |
+|                         | the bundle in isolation. Configure Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)                                                                                                                                                                                                                               |              |             |                     |
+|                         | to commit output for allowed dependency PRs; no separate rebuild workflow is needed.                                                                                                                                                                                                                                                                                                                |              |             |                     |
 |                         | Build parameters. Accepts newline-separated commands, a JSON array, or a JSON object.                                                                                                                                                                                                                                                                                                               |              |             |                     |
 |                         | An empty or whitespace-only string skips the build job; tests and optional packaging can run without it.                                                                                                                                                                                                                                                                                            |              |             |                     |
 |                         | For string, provide a list of commands to run during the build step, one per line.                                                                                                                                                                                                                                                                                                                  |              |             |                     |
@@ -330,11 +317,16 @@ jobs:
 |                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
 |                         | Example: `{"tests":"my-cli --help"}`                                                                                                                                                                                                                                                                                                                                                                |              |             |                     |
 | **`checks`**            | Optional flag to enable check steps.                                                                                                                                                                                                                                                                                                                                                                | **false**    | **boolean** | `true`              |
-| **`lint`**              | Lint options: engines (`biome`, `eslint`, `astro`), command and arguments.                                                                                                                                                                                                                                                                                                                          | **false**    | **string**  | `auto`              |
-|                         | Auto skips packages without lint scripts or tools. True requires lint.                                                                                                                                                                                                                                                                                                                              |              |             |                     |
-|                         | Auto prefers lint:ci, otherwise selects one declared engine.                                                                                                                                                                                                                                                                                                                                        |              |             |                     |
-|                         | Explicit presets can accompany a custom command. Arguments require one check.                                                                                                                                                                                                                                                                                                                       |              |             |                     |
-|                         | Each check retains native reports. Empty disables lint.                                                                                                                                                                                                                                                                                                                                             |              |             |                     |
+| **`lint`**              | Lint options as JSON: engines (`biome`, `eslint`, `astro`), command and arguments.                                                                                                                                                                                                                                                                                                                  | **false**    | **string**  | `auto`              |
+|                         | Auto skips packages without lint scripts or tools. True requires lint; empty disables it.                                                                                                                                                                                                                                                                                                           |              |             |                     |
+|                         | Auto prefers lint:ci, otherwise selects one unambiguous declared engine. Explicit presets                                                                                                                                                                                                                                                                                                           |              |             |                     |
+|                         | can accompany a custom command. Arguments require exactly one check.                                                                                                                                                                                                                                                                                                                                |              |             |                     |
+|                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
+|                         | Example: `{"engines":["biome","astro"],"command":"humanize:check"}`.                                                                                                                                                                                                                                                                                                                                |              |             |                     |
+|                         | Presets configure native reports. Custom scripts write supported diagnostics into their                                                                                                                                                                                                                                                                                                             |              |             |                     |
+|                         | CI_REPORTS_DIR; missing or malformed reports fail the producer. Available reports are                                                                                                                                                                                                                                                                                                               |              |             |                     |
+|                         | retained after failures, without configuring report filenames or artifact lists.                                                                                                                                                                                                                                                                                                                    |              |             |                     |
+|                         | See the [lint action inputs](../../actions/lint/README.md#inputs) for engine behavior.                                                                                                                                                                                                                                                                                                              |              |             |                     |
 | **`code-ql`**           | CodeQL analysis language, or a JSON object with `languages` and optional `config-file`.                                                                                                                                                                                                                                                                                                             | **false**    | **string**  | `typescript`        |
 |                         | Set to an empty string to disable CodeQL.                                                                                                                                                                                                                                                                                                                                                           |              |             |                     |
 |                         | In JSON form, `languages` must be a nonempty string and `config-file` must be a string.                                                                                                                                                                                                                                                                                                             |              |             |                     |
@@ -348,12 +340,19 @@ jobs:
 | **`dependency-review`** | Enable dependency review scan.                                                                                                                                                                                                                                                                                                                                                                      | **false**    | **boolean** | `true`              |
 |                         | Works with public repositories and private repositories with a GitHub Advanced Security license.                                                                                                                                                                                                                                                                                                    |              |             |                     |
 |                         | See <https://github.com/actions/dependency-review-action>.                                                                                                                                                                                                                                                                                                                                          |              |             |                     |
-| **`test`**              | Test options: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,                                                                                                                                                                                                                                                                                                                   | **false**    | **string**  | `auto`              |
+| **`test`**              | Test options as JSON: engine (`auto`, `vitest`, `jest`, `node:test`), command, arguments,                                                                                                                                                                                                                                                                                                           | **false**    | **string**  | `auto`              |
 |                         | coverage (default true), shards and merge-command.                                                                                                                                                                                                                                                                                                                                                  |              |             |                     |
-|                         | Auto skips packages without tests or tools. True requires tests.                                                                                                                                                                                                                                                                                                                                    |              |             |                     |
-|                         | Auto prefers test:ci, then preserves supported test-script arguments.                                                                                                                                                                                                                                                                                                                               |              |             |                     |
-|                         | Presets configure reporters; custom commands write into CI_REPORTS_DIR.                                                                                                                                                                                                                                                                                                                             |              |             |                     |
-|                         | Containers also require source-sha and source-prefix. Empty disables tests.                                                                                                                                                                                                                                                                                                                         |              |             |                     |
+|                         | Auto skips packages without tests or tools. True requires tests; empty disables them.                                                                                                                                                                                                                                                                                                               |              |             |                     |
+|                         | Auto prefers test:ci, otherwise preserves supported test-script arguments and file selection.                                                                                                                                                                                                                                                                                                       |              |             |                     |
+|                         | Presets use installed tools and project configuration and add native reporters.                                                                                                                                                                                                                                                                                                                     |              |             |                     |
+|                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
+|                         | Examples: `{"engine":"vitest"}` or `{"command":"test:integration"}` for custom orchestration.                                                                                                                                                                                                                                                                                                       |              |             |                     |
+|                         | Custom scripts write supported native outputs into CI_REPORTS_DIR and honor CI_TEST_COVERAGE.                                                                                                                                                                                                                                                                                                       |              |             |                     |
+|                         | Reports are discovered and validated automatically, including after failures. Callers do                                                                                                                                                                                                                                                                                                            |              |             |                     |
+|                         | not configure report filenames or artifact lists. Containers also require source-sha and                                                                                                                                                                                                                                                                                                            |              |             |                     |
+|                         | source-prefix identifying the tested source.                                                                                                                                                                                                                                                                                                                                                        |              |             |                     |
+|                         | See the [test action inputs](../../actions/test/README.md#inputs) for presets, custom                                                                                                                                                                                                                                                                                                               |              |             |                     |
+|                         | reporter configuration and Vitest shards.                                                                                                                                                                                                                                                                                                                                                           |              |             |                     |
 | **`working-directory`** | Directory containing the project's package.json. Defaults to the repository root.                                                                                                                                                                                                                                                                                                                   | **false**    | **string**  | `.`                 |
 |                         | Use a caller matrix to run independent packages through this same workflow.                                                                                                                                                                                                                                                                                                                         |              |             |                     |
 |                         | Build, lint and test default to auto; explicit commands remain required.                                                                                                                                                                                                                                                                                                                            |              |             |                     |
@@ -380,7 +379,9 @@ jobs:
 |                         | See <https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/run-jobs-in-a-container>.                                                                                                                                                                                                                                                                                |              |             |                     |
 |                         |                                                                                                                                                                                                                                                                                                                                                                                                     |              |             |                     |
 |                         | When specified, steps will execute inside this container instead of checking out code.                                                                                                                                                                                                                                                                                                              |              |             |                     |
-|                         | The container should have the project code and dependencies pre-installed.                                                                                                                                                                                                                                                                                                                          |              |             |                     |
+|                         | The container should have the project code, dependencies and Git pre-installed.                                                                                                                                                                                                                                                                                                                     |              |             |                     |
+|                         | CI checks out source separately to verify reports. Set test.source-sha and                                                                                                                                                                                                                                                                                                                          |              |             |                     |
+|                         | test.source-prefix to identify the tested revision and repository directory.                                                                                                                                                                                                                                                                                                                        |              |             |                     |
 
 <!-- inputs:end -->
 

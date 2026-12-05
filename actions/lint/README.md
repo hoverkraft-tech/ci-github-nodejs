@@ -24,38 +24,9 @@
 
 ## Overview
 
-Run a native lint preset or a project command and validate its reports before publication.
-
-### Engine presets
-
-The default `engines: '["auto"]'` uses an existing `lint:ci` script first.
-Otherwise, it selects one declared Biome, ESLint or Astro check dependency.
-Project-specific scripts and hooks require an explicit choice.
-
-Select multiple presets with `engines: '["biome","astro"]'`. An optional
-`command` adds a package script after those presets. A command with the default
-auto selection runs only that script. Every selected check runs even after an
-earlier failure; the action fails if any check fails.
-
-| Preset   | Native reports    |
-| -------- | ----------------- |
-| `biome`  | SARIF             |
-| `eslint` | ESLint JSON       |
-| `astro`  | Astro diagnostics |
-
-Presets use installed tools, project configuration and native reporting options.
-They fail on warnings. Native `arguments` are a JSON array and apply only when
-exactly one check is selected; configure multiple tools through their own files.
-
-### Custom commands and native reports
-
-`command` names an npm/pnpm/Yarn script and preserves package-manager lifecycle
-hooks. Each check receives its own fresh CI_REPORTS_DIR. Custom commands write
-supported ESLint JSON, SARIF or Checkstyle there, including subdirectories.
-
-Common discovers and validates each check's reports separately. Missing or
-malformed reports fail the action, even when another check produced valid reports.
-Available diagnostics are retained after failures. No report filenames need declaring.
+Run native lint presets or a project command and validate each check's reports.
+Missing or malformed reports fail the action. Available diagnostics are retained
+after failures; callers do not configure report filenames.
 
 ### Report publication
 
@@ -89,14 +60,32 @@ for publication and the separate completion gate.
     # Default: `false`
     container: "false"
 
-    # JSON array of lint presets, `biome`, `eslint` or `astro`. Use `auto` alone for automatic selection. Explicit presets run alongside an optional custom command.
+    # JSON array of lint presets: `auto`, `biome`, `eslint` or `astro`.
+    # The default `["auto"]` prefers an existing lint:ci script, otherwise selects one
+    # unambiguous declared tool. Project-specific scripts and hooks require an explicit choice.
+    #
+    # Presets use installed tools and project configuration, and fail on warnings.
+    # Biome emits SARIF, ESLint emits JSON, and Astro emits native diagnostics.
+    #
+    # Select multiple checks with `["biome","astro"]`. Explicit presets can accompany
+    # an optional command. Every check runs even after an earlier failure; any failed
+    # check fails the action.
+    #
     # Default: `["auto"]`
     engines: '["auto"]'
 
-    # Optional npm/pnpm/Yarn script. It runs after explicit presets, or alone with auto. The script writes supported native diagnostics under its CI_REPORTS_DIR.
+    # Optional npm/pnpm/Yarn script, preserving package-manager lifecycle hooks.
+    # Runs after explicit presets, or alone when engines is `["auto"]`.
+    # Each check receives its own fresh CI_REPORTS_DIR. Custom commands write ESLint
+    # JSON, SARIF or Checkstyle reports there, including subdirectories.
+    # Common discovers and validates each check separately: another successful check
+    # cannot satisfy a missing report. Available diagnostics are retained after failures.
     command: ""
 
-    # JSON array of native preset or package-script arguments. Requires exactly one check. Biome and ESLint check the current directory when omitted.
+    # JSON array of native preset or package-script arguments. Requires exactly one check.
+    # Biome and ESLint check the current directory when omitted. Configure multiple tools
+    # through their own configuration files.
+    #
     # Default: `[]`
     arguments: "[]"
 
@@ -123,9 +112,25 @@ for publication and the separate completion gate.
 | **`working-directory`** | Working directory where lint commands are executed.                                                                                                              | **false**    | `.`         |
 |                         | Can be absolute or relative to the repository root.                                                                                                              |              |             |
 | **`container`**         | Whether running in container mode (skips checkout and node setup)                                                                                                | **false**    | `false`     |
-| **`engines`**           | JSON array of lint presets, `biome`, `eslint` or `astro`. Use `auto` alone for automatic selection. Explicit presets run alongside an optional custom command.   | **false**    | `["auto"]`  |
-| **`command`**           | Optional npm/pnpm/Yarn script. It runs after explicit presets, or alone with auto. The script writes supported native diagnostics under its CI_REPORTS_DIR.      | **false**    | -           |
-| **`arguments`**         | JSON array of native preset or package-script arguments. Requires exactly one check. Biome and ESLint check the current directory when omitted.                  | **false**    | `[]`        |
+| **`engines`**           | JSON array of lint presets: `auto`, `biome`, `eslint` or `astro`.                                                                                                | **false**    | `["auto"]`  |
+|                         | The default `["auto"]` prefers an existing lint:ci script, otherwise selects one                                                                                 |              |             |
+|                         | unambiguous declared tool. Project-specific scripts and hooks require an explicit choice.                                                                        |              |             |
+|                         |                                                                                                                                                                  |              |             |
+|                         | Presets use installed tools and project configuration, and fail on warnings.                                                                                     |              |             |
+|                         | Biome emits SARIF, ESLint emits JSON, and Astro emits native diagnostics.                                                                                        |              |             |
+|                         |                                                                                                                                                                  |              |             |
+|                         | Select multiple checks with `["biome","astro"]`. Explicit presets can accompany                                                                                  |              |             |
+|                         | an optional command. Every check runs even after an earlier failure; any failed                                                                                  |              |             |
+|                         | check fails the action.                                                                                                                                          |              |             |
+| **`command`**           | Optional npm/pnpm/Yarn script, preserving package-manager lifecycle hooks.                                                                                       | **false**    | -           |
+|                         | Runs after explicit presets, or alone when engines is `["auto"]`.                                                                                                |              |             |
+|                         | Each check receives its own fresh CI_REPORTS_DIR. Custom commands write ESLint                                                                                   |              |             |
+|                         | JSON, SARIF or Checkstyle reports there, including subdirectories.                                                                                               |              |             |
+|                         | Common discovers and validates each check separately: another successful check                                                                                   |              |             |
+|                         | cannot satisfy a missing report. Available diagnostics are retained after failures.                                                                              |              |             |
+| **`arguments`**         | JSON array of native preset or package-script arguments. Requires exactly one check.                                                                             | **false**    | `[]`        |
+|                         | Biome and ESLint check the current directory when omitted. Configure multiple tools                                                                              |              |             |
+|                         | through their own configuration files.                                                                                                                           |              |             |
 | **`path-mapping`**      | Optional JSON object mapping native report source path prefixes to repository-relative directories.                                                              | **false**    | -           |
 | **`source-sha`**        | Source commit tested by a prebuilt container; must equal the checked-out revision.                                                                               | **false**    | -           |
 | **`source-prefix`**     | Repository-relative directory represented by a prebuilt working-directory. Required with source-sha outside GITHUB_WORKSPACE; use a dot for the repository root. | **false**    | -           |

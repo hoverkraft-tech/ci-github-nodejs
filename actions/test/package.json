@@ -4,14 +4,19 @@
   "private": true,
   "description": "Report definition bundled for the test action",
   "scripts": {
-    "test": "node --test --test-coverage-include=src/** --test-coverage-exclude=src/**/*.test.cjs src/*.test.cjs",
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && ncc build src/index.js --out dist --target es2022 --no-cache --minify --license licenses.txt"
+    "test": "node --test --test-coverage-include=src/** --test-coverage-include=TestShards.cjs --test-coverage-exclude=**/*.test.cjs src/*.test.cjs *.test.cjs",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "ncc build src/index.js --out dist --target es2022 --no-cache --minify --license licenses.txt"
   },
   "engines": {
     "node": ">=24.0.0"
   },
   "devDependencies": {
-    "@vercel/ncc": "0.45.0"
+    "@vercel/ncc": "0.45.0",
+    "@vitest/coverage-v8": "5.1.1",
+    "jest": "30.5.2",
+    "vitest": "5.1.1",
+    "yaml": "2.9.1"
   },
   "license": "MIT",
   "dependencies": {

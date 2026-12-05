@@ -1,22 +1,15 @@
-import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import { createRequire } from "node:module";
-import os from "node:os";
-import path from "node:path";
-import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
-import { parse } from "yaml";
-import shardsModule from "../../actions/test/TestShards.cjs";
-
-const { TestShards } = shardsModule;
-const require = createRequire(import.meta.url);
-const { TestCommand } = require("../../actions/test/dist/index.js");
-const packageDirectory = fileURLToPath(new URL(".", import.meta.url));
-const actionDirectory = fileURLToPath(
-  new URL("../../actions/test", import.meta.url),
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { test } = require("node:test");
+const { TestShards } = require("./TestShards.cjs");
+const { TestCommand } = require(
+  process.env.ACTION_ENTRYPOINT || "./src/index.js",
 );
+const packageDirectory = __dirname;
+
 const identity = { runId: "123", attempt: "2", sha: "source-sha" };
 
 function fixture(t) {
@@ -121,43 +114,12 @@ test("merge rejects changed blobs and symbolic links", (t) => {
   assert.throws(() => merger.validate(), /regular file/);
 });
 
-test("a successful merge command cannot mask a failed shard", async () => {
-  const action = parse(
-    fs.readFileSync(path.join(actionDirectory, "action.yml"), "utf8"),
-  );
-  const script = action.runs.steps.find((step) => step.id === "run-test").with
-    .script;
-  const failures = [];
-  await runInNewContext(`(async () => { ${script} })()`, {
-    require,
-    process: {
-      chdir() {},
-      env: {
-        NODE_ACTION_PATH: actionDirectory,
-        WORKING_DIRECTORY: packageDirectory,
-        RUN_TEST_COMMAND: "npm run",
-        TEST_COMMAND: "merge",
-        TEST_ARGUMENTS: "[]",
-        SHARDS_FAILED: "true",
-      },
-    },
-    exec: { exec: async () => 0 },
-    core: {
-      debug() {},
-      info() {},
-      setOutput() {},
-      setFailed: (message) => failures.push(message),
-    },
-  });
-  assert.match(failures.join("\n"), /shards failed/);
-});
-
 test("real Vitest merging preserves inventory, coverage, thresholds and failed tests", (t) => {
   const { configuration, merger } = fixture(t);
   const project = configuration.workingDirectory;
   fs.mkdirSync(project);
   fs.cpSync(
-    path.join(packageDirectory, "fixtures"),
+    path.join(packageDirectory, "tests/fixtures"),
     path.join(project, "fixtures"),
     { recursive: true },
   );
@@ -181,17 +143,20 @@ test("real Vitest merging preserves inventory, coverage, thresholds and failed t
       merge,
       args: ["--config", "fixtures/vitest.config.mjs", ...args],
     });
+    const envVars = {
+      ...process.env,
+      CI: "true",
+      CI_TEST_SHARD: "",
+      CI_TEST_MERGE: String(merge),
+      CI_REPORTS_DIR: "",
+      CI_TEST_COVERAGE: "true",
+      ...env,
+    };
+    delete envVars.NODE_TEST_CONTEXT;
+    delete envVars.NODE_V8_COVERAGE;
     return spawnSync(process.execPath, [cli, ...invocation.args.slice(1)], {
       cwd: project,
-      env: {
-        ...process.env,
-        CI: "true",
-        CI_TEST_SHARD: "",
-        CI_TEST_MERGE: String(merge),
-        CI_REPORTS_DIR: "",
-        CI_TEST_COVERAGE: "true",
-        ...env,
-      },
+      env: envVars,
       encoding: "utf8",
       timeout: 30_000,
     });

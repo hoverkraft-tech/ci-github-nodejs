@@ -42,6 +42,7 @@ jobs:
       security-events: write
     with:
       working-directory: ${{ matrix.directory }}
+      lint: ${{ matrix.directory == 'actions/lint' && '{"engines":["biome"]}' || 'auto' }}
       code-ql: ${{ strategy.job-index == 0 && 'typescript' || '' }}
       dependency-review: ${{ strategy.job-index == 0 }}
 

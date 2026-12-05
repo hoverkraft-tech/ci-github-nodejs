@@ -23,6 +23,11 @@ npm test --prefix actions/test
 npm run build --prefix actions/test
 ```
 
+Action tests live beside the class or action metadata they exercise. Each action
+package owns its native-engine test dependencies and fixtures; workflow contract
+tests stay under `tests/continuous-integration`. The package's `prebuild` script
+cleans generated output before `build` invokes the bundler.
+
 Commit the updated distribution. The Node.js continuous-integration workflow
 runs each action package selected by the caller's native GitHub matrix.
 Add new package directories to the matrix in `__checks.yml`. It builds packages declaring a build script, verifies committed output and tests isolated bundles on a host and in a

@@ -1,9 +1,5 @@
 # Documentation
 
-- [Continuous integration and report publication](../.github/workflows/continuous-integration.md)
-- [Lint presets and reports](../actions/lint/README.md)
-- [Test presets, reports and Vitest shards](../actions/test/README.md)
-
 - [Develop and validate actions](development/reporting-actions.md)
 - [Maintain dependency updates](development/dependency-updates.md)
 - [Release orchestration decision](adr/0001-release-orchestration.md)
