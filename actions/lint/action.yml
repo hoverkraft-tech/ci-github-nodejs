@@ -1,5 +1,15 @@
 name: "Lint"
-description: "Action to lint Node.js projects with support for pull request reporting and annotations"
+description: |
+  Run native lint presets or a project command and validate each check's reports.
+  Missing or malformed reports fail the action. Available diagnostics are retained
+  after failures; callers do not configure report filenames.
+
+  ### Report publication
+
+  Producer jobs require `actions: read` and `contents: read`, with source checked out
+  and Git available, including in CI containers. Publish the artifacts once from the
+  outer workflow. See [continuous integration](../../.github/workflows/continuous-integration.md#report-publication)
+  for publication and the separate completion gate.
 author: hoverkraft
 branding:
   icon: check-circle
@@ -22,31 +32,51 @@ inputs:
     description: "Whether running in container mode (skips checkout and node setup)"
     required: false
     default: "false"
+  engines:
+    description: |
+      JSON array of lint presets: `auto`, `biome`, `eslint` or `astro`.
+      The default `["auto"]` prefers an existing lint:ci script, then uses a recognized
+      lint script to select among declared tools. Basic `biome lint .`, `eslint .` and
+      `astro check` scripts, including the presets' warning flags, select their tool even
+      when other engines are installed. Without a script, one declared tool is required.
+      Project-specific scripts and hooks require an explicit choice.
+
+      Presets use installed tools and project configuration, and fail on warnings.
+      Biome emits SARIF, ESLint emits JSON, and Astro emits native diagnostics.
+
+      Select multiple checks with `["biome","astro"]`. Explicit presets can accompany
+      an optional command. Every check runs even after an earlier failure; any failed
+      check fails the action.
+    default: '["auto"]'
   command:
     description: |
-      npm/pnpm/Yarn script command to run for linting.
-      This should be a script defined in your `package.json`.
-      The command should generate lint report files in a standard format.
-
-      ESLint: `eslint --format json -o eslint-report.json .`
-      Prettier: `prettier --check . | tee prettier-report.txt`
-      Biome: `biome check --assist-enabled=false . --reporter=sarif --reporter-file=biome-report.sarif --reporter=default`
-      Astro: `astro check | tee astro-report.txt`
-    required: false
-    default: "lint:ci"
-  report-file:
-    description: |
-      Optional lint report path forwarded to the [parse-ci-reports](https://github.com/hoverkraft-tech/ci-github-common/tree/main/actions/quality/parse-ci-reports) action.
-      Provide an absolute path or one relative to the working directory.
-      Each explicit path or glob must match a file after exclusions; missing reports fail the action.
-      When omitted, `auto:lint` detection may find no reports.
+      Optional npm/pnpm/Yarn script, preserving package-manager lifecycle hooks.
+      Runs after explicit presets, or alone when engines is `["auto"]`.
+      Each check receives its own fresh CI_REPORTS_DIR. Custom commands write ESLint
+      JSON, SARIF or Checkstyle reports there, including subdirectories.
+      Common discovers and validates each check separately: another successful check
+      cannot satisfy a missing report. Available diagnostics are retained after failures.
     required: false
     default: ""
-  path-mapping:
+  arguments:
     description: |
-      Optional path mapping to adjust file paths in test and coverage reports.
-      See the [parse-ci-reports documentation](https://github.com/hoverkraft-tech/ci-github-common/tree/main/actions/quality/parse-ci-reports) for details.
+      JSON array of native preset or package-script arguments. Requires exactly one check.
+      Biome and ESLint check the current directory when omitted. Configure multiple tools
+      through their own configuration files.
+    default: "[]"
+  path-mapping:
+    description: |-
+      Optional JSON object mapping native report source path prefixes to repository-relative directories.
     required: false
+    default: ""
+  source-sha:
+    description: Source commit tested by a prebuilt container; must equal the
+      checked-out revision.
+    default: ""
+  source-prefix:
+    description: Repository-relative directory represented by a prebuilt
+      working-directory. Required with source-sha outside GITHUB_WORKSPACE; use
+      a dot for the repository root.
     default: ""
 
 runs:
@@ -54,7 +84,7 @@ runs:
   steps:
     # jscpd:ignore-start
     - id: working-directory
-      uses: hoverkraft-tech/ci-github-common/actions/working-directory@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       with:
         working-directory: ${{ inputs.working-directory }}
         enforce-path-in-workspace: ${{ inputs.container == 'true' && 'false' || 'true' }}
@@ -75,48 +105,60 @@ runs:
       with:
         working-directory: ${{ steps.working-directory.outputs.absolute-path }}
     # jscpd:ignore-end
+    - id: prepare-reports
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        NODE_ACTION_PATH: ${{ github.action_path }}
+        WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
+        SOURCE_SHA: ${{ inputs.source-sha }}
+        SOURCE_PREFIX: ${{ inputs.source-prefix }}
+        PATH_MAPPING: ${{ inputs.path-mapping }}
+        LINT_ENGINES: ${{ inputs.engines }}
+        LINT_ARGUMENTS: ${{ inputs.arguments }}
+        LINT_COMMAND: ${{ inputs.command }}
+        EXEC_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.exec-command || steps.setup-node.outputs.exec-command }}
+        RUN_SCRIPT_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.run-script-command || steps.setup-node.outputs.run-script-command }}
+      with:
+        script: |
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { LintCommand, ReportDefinition } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
+          const directory = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'ci-reports-'));
+          const commands = LintCommand.create({
+            engines: JSON.parse(process.env.LINT_ENGINES), command: process.env.LINT_COMMAND,
+            project: process.env.WORKING_DIRECTORY, runScriptCommand: process.env.RUN_SCRIPT_COMMAND,
+            execCommand: process.env.EXEC_COMMAND, directory, args: JSON.parse(process.env.LINT_ARGUMENTS)
+          });
+          const runtime = await exec.getExecOutput('node', ['--version'], { silent: true });
+          core.setOutput('report-directory', directory);
+          core.setOutput('commands', commands);
+          core.setOutput('definition', ReportDefinition.create({
+            workspace: process.env.GITHUB_WORKSPACE, directory: process.env.WORKING_DIRECTORY,
+            runtime: runtime.stdout.trim(), sourceSha: process.env.SOURCE_SHA, sourcePrefix: process.env.SOURCE_PREFIX,
+            mapping: process.env.PATH_MAPPING, checks: commands.map(command => command.id)
+          }));
 
     - id: run-lint
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      # jscpd:ignore-start
       env:
-        RUN_LINT_COMMAND: ${{ inputs.container == 'true' && steps.get-package-manager.outputs.run-script-command || steps.setup-node.outputs.run-script-command }}
-        WORKING_DIRECTORY: ${{ steps.working-directory.outputs.absolute-path }}
-        LINT_COMMAND: ${{ inputs.command }}
-      # jscpd:ignore-end
+        NODE_ACTION_PATH: ${{ github.action_path }}
+        LINT_COMMANDS: ${{ steps.prepare-reports.outputs.commands }}
       with:
         script: |
-          const workingDirectory = process.env.WORKING_DIRECTORY;
-          core.debug(`Running in working directory: ${workingDirectory}`);
-          process.chdir(workingDirectory);
+          const { LintExecution } = require(process.env.NODE_ACTION_PATH + '/dist/index.js');
+          const exitCode = await new LintExecution(exec, core).run(JSON.parse(process.env.LINT_COMMANDS));
+          core.setOutput('lint-exit-code', exitCode);
+          if (exitCode !== 0) core.setFailed('One or more lint checks failed.');
 
-          const runScriptCommand = process.env.RUN_LINT_COMMAND;
-          const lintCommand = process.env.LINT_COMMAND || 'lint:ci';
-
-          core.info(`👕 Running lint command: ${lintCommand}...`);
-
-          try {
-            const exitCode = await exec.exec(runScriptCommand, [lintCommand], {
-              cwd: workingDirectory,
-              ignoreReturnCode: true
-            });
-
-            core.setOutput('lint-exit-code', exitCode);
-
-            if (exitCode !== 0) {
-              core.setFailed(`Linting failed with exit code ${exitCode}`);
-            }
-          } catch (error) {
-            core.setOutput('lint-exit-code', 1);
-            core.setFailed(`Linting error: ${error.message}`);
-          }
-
-    - name: 📊 Parse lint reports
-      if: always()
-      uses: hoverkraft-tech/ci-github-common/actions/quality/parse-ci-reports@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+    - id: reports
+      name: Prepare and retain reports
+      if: ${{ !cancelled() && steps.prepare-reports.outcome == 'success' }}
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       with:
-        working-directory: ${{ steps.working-directory.outputs.absolute-path }}
-        report-paths: ${{ inputs.report-file || 'auto:lint' }}
-        path-mapping: ${{ inputs.path-mapping }}
-        report-name: "Lint Results"
-        output-format: "annotations,summary"
+        definition: ${{ steps.prepare-reports.outputs.definition }}
+        directory: ${{ steps.prepare-reports.outputs.report-directory }}
+        outcome: ${{ steps.run-lint.outcome }}
+outputs:
+  report-artifact-id:
+    description: Native report bundle, including available diagnostics after failures.
+    value: ${{ steps.reports.outputs.artifact-id }}

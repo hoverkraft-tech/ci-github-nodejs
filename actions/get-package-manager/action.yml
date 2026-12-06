@@ -26,6 +26,9 @@ outputs:
   run-script-command:
     description: "The command to run a script in the package.json file."
     value: ${{ steps.get-package-manager.outputs.run-script-command }}
+  exec-command:
+    description: Command to run a locally installed binary without downloading a missing package.
+    value: ${{ steps.get-package-manager.outputs.exec-command }}
   pack-command:
     description: |
       Bash command to pack prepared files without lifecycle scripts using npm, pnpm or Yarn Classic.
@@ -37,7 +40,7 @@ runs:
   using: "composite"
   steps:
     - id: working-directory
-      uses: hoverkraft-tech/ci-github-common/actions/working-directory@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       with:
         working-directory: ${{ inputs.working-directory }}
         enforce-path-in-workspace: "false"
@@ -155,18 +158,21 @@ runs:
               cacheDependencyPath: cacheDependencyPathPrefix ? `${cacheDependencyPathPrefix}/**/yarn.lock` : '',
               installCommand: 'yarn install --frozen-lockfile',
               runScriptCommand: 'yarn',
+              execCommand: 'yarn exec',
               packCommand: 'yarn pack --ignore-scripts --filename "${PACK_DESTINATION:?PACK_DESTINATION is required}/package.tgz"',
             },
             pnpm: {
               cacheDependencyPath: cacheDependencyPathPrefix ? `${cacheDependencyPathPrefix}/**/pnpm-lock.yaml` : '',
               installCommand: 'pnpm install --frozen-lockfile',
               runScriptCommand: 'pnpm',
+              execCommand: 'pnpm exec',
               packCommand: 'pnpm pack --config.ignore-scripts=true --pack-destination "${PACK_DESTINATION:?PACK_DESTINATION is required}"',
             },
             npm: {
               cacheDependencyPath: cacheDependencyPathPrefix ? `${cacheDependencyPathPrefix}/**/package-lock.json` : '',
               installCommand: 'npm ci',
               runScriptCommand: 'npm run',
+              execCommand: 'npm exec --offline --no --',
               packCommand: 'npm pack --ignore-scripts --pack-destination "${PACK_DESTINATION:?PACK_DESTINATION is required}"',
             },
           };
@@ -182,5 +188,6 @@ runs:
           core.setOutput('cache-dependency-path', managerConfig.cacheDependencyPath);
           core.setOutput('install-command', managerConfig.installCommand);
           core.setOutput('run-script-command', managerConfig.runScriptCommand);
+          core.setOutput('exec-command', managerConfig.execCommand);
           core.setOutput('pack-command', managerConfig.packCommand);
         # jscpd:ignore-end

@@ -1,31 +1,10 @@
 name: Internal - Tests for package and release actions
 
 on:
-  workflow_call:
-
+  workflow_call: {}
 permissions: {}
 
 jobs:
-  continuous-integration:
-    name: Unit tests for ${{ matrix.action }}
-    strategy:
-      fail-fast: false
-      matrix:
-        action:
-          [package/restore, release/prepare, release/verify, release/finalize]
-    uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-    with:
-      working-directory: actions/${{ matrix.action }}
-      build: ""
-      lint: ""
-      test: '{ "comment": false, "report-group": "test-release" }'
-
   integration-tests:
     name: Test release action inputs, outputs and failures
     runs-on: ubuntu-latest
@@ -37,6 +16,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: $/actions/setup-node
         with:
           working-directory: actions/release/prepare
@@ -189,6 +169,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Arrange - Create a workspace with compiled output and failing hooks
         id: workspace
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

@@ -1,0 +1,24 @@
+{
+  "name": "lint-report-definition",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Report definition bundled for the lint action",
+  "scripts": {
+    "lint": "biome lint . --error-on-warnings",
+    "test": "node --test src/*.test.cjs",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "ncc build src/index.js --out dist --target es2022 --no-cache --minify --license licenses.txt"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@vercel/ncc": "0.45.0",
+    "@astrojs/check": "0.9.12",
+    "@biomejs/biome": "2.6.9",
+    "astro": "7.4.13",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3"
+  },
+  "license": "MIT"
+}

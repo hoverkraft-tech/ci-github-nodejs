@@ -42,6 +42,9 @@ outputs:
   run-script-command:
     description: "The command to run a script in the package.json file"
     value: ${{ steps.get-package-manager.outputs.run-script-command }}
+  exec-command:
+    description: Command to run a locally installed binary without downloading a missing package.
+    value: ${{ steps.get-package-manager.outputs.exec-command }}
 runs:
   using: "composite"
   steps:
@@ -59,7 +62,7 @@ runs:
         done
     # jscpd:ignore-start
     - id: working-directory
-      uses: hoverkraft-tech/ci-github-common/actions/working-directory@af0bdd6313bd49aaf4a8a7f0de005fb0db856b03 # 4.3.3
+      uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
       with:
         working-directory: ${{ inputs.working-directory }}
         enforce-path-in-workspace: "false"
