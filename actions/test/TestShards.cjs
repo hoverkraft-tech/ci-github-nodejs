@@ -56,14 +56,6 @@ class TestShards {
     return args;
   }
 
-  static scriptArguments(runCommand, script, args) {
-    return [
-      script,
-      ...(runCommand === "npm run" && args.length ? ["--"] : []),
-      ...args,
-    ];
-  }
-
   prepare(args) {
     if (!this.total) return args;
     if (

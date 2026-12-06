@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import fs, { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
@@ -16,97 +18,76 @@ const defaults = Object.fromEntries(
     input.default,
   ]),
 );
+Object.assign(defaults, { build: "build", lint: "true", test: "true" });
 const require = createRequire(import.meta.url);
 
-test("GitHub reports default to individual comments", async () => {
+test("coverage collection defaults to enabled without selecting a provider", async () => {
   const { outputs } = await runScript("prepare", "test-options", {
     TEST_INPUT: "true",
   });
-  assert.equal(outputs.coverage, "github");
-  assert.equal(outputs.comment, true);
-  assert.equal(outputs["report-group"], "");
-});
-
-test("nested callers can group native reports without individual comments", async () => {
-  const { outputs } = await runScript("prepare", "test-options", {
-    TEST_INPUT: '{"comment":false,"report-group":"action-tests"}',
+  assert.equal(outputs.coverage, true);
+  const disabled = await runScript("prepare", "test-options", {
+    TEST_INPUT: '{"coverage":false}',
   });
-  assert.equal(outputs.coverage, "github");
-  assert.equal(outputs.comment, false);
-  assert.equal(outputs["report-group"], "action-tests");
-  const action = workflow.jobs.test.steps.find(
-    (step) => step.name === "Run tests",
-  );
-  for (const name of ["comment", "report-group"]) {
-    assert.equal(
-      evaluate(action.with[name], {
-        needs: {
-          prepare: {
-            outputs: Object.fromEntries(
-              Object.entries(outputs).map(([key, value]) => [
-                `test-${key}`,
-                value,
-              ]),
-            ),
-          },
-        },
-      }).value,
-      outputs[name],
-    );
-  }
+  assert.equal(disabled.outputs.coverage, false);
 });
 
 for (const options of [
-  { comment: "false" },
-  { "report-group": "../bad" },
-  { "report-group": "one,two" },
-  { "report-group": false },
+  { unknown: true },
+  { coverage: "yes" },
+  { "source-sha": 42 },
 ]) {
-  test(`rejects invalid report options ${JSON.stringify(options)}`, async () => {
+  test(`rejects invalid test options ${JSON.stringify(options)}`, async () => {
     await assert.rejects(
       runScript("prepare", "test-options", {
         TEST_INPUT: JSON.stringify(options),
       }),
-      /test\.(comment|report-group)/,
+      /Unknown test options|test\.(coverage|source-sha)/,
     );
   });
 }
 
-test("report artifacts retain group, package and attempt without matrix collisions", async () => {
-  const action = readYaml("actions/test/action.yml");
-  const step = action.runs.steps.find((item) => item.id === "report-artifact");
-  const names = [];
-  for (const source of ["first", "second", "first"]) {
-    const outputs = {};
-    await runInNewContext(`(async () => { ${step.with.script} })()`, {
-      require,
-      core: {
-        setOutput: (key, value) => {
-          outputs[key] = value;
-        },
-      },
-      process: {
-        env: {
-          GITHUB_WORKSPACE: "/workspace",
-          GITHUB_RUN_ATTEMPT: "2",
-          WORKING_DIRECTORY: `/workspace/actions/${source}`,
-          REPORT_GROUP: "action-tests",
-          REPORT_FILES:
-            '["/workspace/coverage/lcov.info","/workspace/coverage/junit.xml"]',
-        },
-      },
-    });
-    assert.match(
-      outputs.name,
-      new RegExp(`^ci-reports-2-action-tests-actions-${source}-[a-f0-9-]+$`),
-    );
+test("lint configuration rejects ambiguous options and respects disabled checks", async () => {
+  for (const input of ["", "false", "null"]) {
     assert.equal(
-      outputs.files,
-      "/workspace/coverage/lcov.info\n/workspace/coverage/junit.xml",
+      (
+        await runScript("prepare", "lint-options", {
+          CHECKS: "true",
+          LINT_INPUT: input,
+        })
+      ).outputs["lint-enabled"],
+      false,
     );
-    names.push(outputs.name);
   }
-  assert.equal(new Set(names).size, 3);
+  const selected = await runScript("prepare", "lint-options", {
+    CHECKS: "true",
+    LINT_INPUT: JSON.stringify({
+      engines: ["biome", "astro"],
+      command: "humanize:check",
+    }),
+  });
+  assert.equal(selected.outputs["lint-enabled"], true);
+  for (const options of [
+    { engines: ["auto", "biome"] },
+    { engines: ["astro", "astro"] },
+    { engines: [] },
+    { engines: ["biome", "astro"], arguments: ["."] },
+  ]) {
+    await assert.rejects(
+      runScript("prepare", "lint-options", {
+        CHECKS: "true",
+        LINT_INPUT: JSON.stringify(options),
+      }),
+      /Invalid lint engines|At least one lint check|arguments require exactly one/,
+    );
+  }
+  await assert.rejects(
+    runScript("prepare", "lint-options", {
+      CHECKS: "true",
+      LINT_INPUT: '{"unknown":true}',
+    }),
+    /Unknown lint options/,
+  );
 });
 
 async function runScript(job, stepId, env = {}) {
@@ -178,6 +159,7 @@ function canRun(
     packageResult = "success",
     testResult = "success",
     testEnabled = true,
+    lintEnabled = true,
     shards = 1,
   } = {},
 ) {
@@ -189,6 +171,7 @@ function canRun(
         "build-commands": commands,
         "package-enabled": String(packageEnabled),
         "test-enabled": String(testEnabled),
+        "lint-enabled": String(lintEnabled),
         "test-shards": String(shards),
       },
     },
@@ -238,6 +221,20 @@ for (const [input, commands] of [
     assert.equal(result.outputs.env, "{}");
   });
 }
+
+test("canonicalizes package paths for distribution collection", async () => {
+  for (const [directory, expected] of [
+    ["./", "."],
+    ["./actions/test/", "actions/test"],
+  ]) {
+    const result = await runScript("prepare", "build-variables", {
+      BUILD_INPUT: "build",
+      WORKING_DIRECTORY: directory,
+    });
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.outputs["working-directory"], expected);
+  }
+});
 
 for (const input of [
   "{bad json",
@@ -345,7 +342,7 @@ test("preserves container options, credentials and report path mappings", async 
   assert.equal(result.outputs["container-username"], "user");
   assert.equal(
     result.outputs["path-mapping"],
-    "/usr/src/app:application/frontend",
+    '{"/usr/src/app":"application/frontend"}',
   );
   assert.equal(JSON.stringify(result.outputs).includes("test-password"), false);
 });
@@ -477,7 +474,7 @@ test("empty builds skip their job and lint stays independent of build failures",
   assert.equal(canRun("build", { prepare: "failure" }), false);
   assert.equal(canRun("lint", { build: "failure" }), true);
   assert.equal(canRun("lint", { prepare: "failure" }), false);
-  assert.equal(canRun("lint", { inputs: { lint: "" } }), false);
+  assert.equal(canRun("lint", { lintEnabled: false }), false);
 });
 
 for (const action of ["build", "lint", "test"]) {
@@ -524,7 +521,9 @@ test("prepares isolated shard groups and forwards script arguments", async () =>
     "--config",
     "config with spaces.js",
   ]);
-  const defaults = await runScript("prepare", "test-options");
+  const defaults = await runScript("prepare", "test-options", {
+    TEST_INPUT: '{"shards":1}',
+  });
   assert.equal(defaults.outputs.shards, 1);
   assert.equal(defaults.outputs.group, "");
   assert.equal(defaults.outputs["merge-command"], defaults.outputs.command);
@@ -575,4 +574,132 @@ test("merging runs after successful or failed shards but not cancellation or ski
     assert.equal(canRun("test-merge", { shards: 2, testResult }), false);
   assert.equal(canRun("test-merge", { shards: 2, cancelled: true }), false);
   assert.equal(canRun("test-merge", { shards: 2, prepare: "failure" }), false);
+});
+
+test("local reusable workflow callers only supply supported inputs and sufficient permissions", async () => {
+  const { readdirSync } = await import("node:fs");
+  const ranks = { none: 0, read: 1, write: 2 };
+  for (const file of readdirSync(
+    new URL(".github/workflows/", repository),
+  ).filter((file) => file.endsWith(".yml"))) {
+    const caller = readYaml(`.github/workflows/${file}`);
+    for (const [name, job] of Object.entries(caller.jobs || {})) {
+      if (!job.uses?.startsWith("$/.github/workflows/")) continue;
+      const callee = readYaml(job.uses.slice(2));
+      const inputs = callee.on.workflow_call?.inputs || {};
+      for (const input of Object.keys(job.with || {}))
+        assert.ok(
+          input in inputs,
+          `${file}:${name} supplies retired input ${input}`,
+        );
+      for (const child of Object.values(callee.jobs)) {
+        for (const [scope, level] of Object.entries(child.permissions || {})) {
+          assert.ok(
+            (ranks[job.permissions?.[scope]] || 0) >= ranks[level],
+            `${file}:${name} must grant ${scope}: ${level} to ${job.uses}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+async function projectOptions(t, manifest, inputs = {}, action = false) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-project-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "app"));
+  fs.writeFileSync(
+    path.join(root, "app/package.json"),
+    JSON.stringify(manifest),
+  );
+  if (action)
+    fs.writeFileSync(path.join(root, "app/action.yml"), "name: fixture");
+  const config = Object.fromEntries(
+    Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
+  );
+  const outputs = {};
+  const step = workflow.jobs.prepare.steps.find(
+    (item) => item.id === "project",
+  );
+  await runInNewContext(`(async () => { ${step.with.script} })()`, {
+    require,
+    process: {
+      env: {
+        GITHUB_WORKSPACE: root,
+        CONFIGURATION: JSON.stringify({
+          ...config,
+          "working-directory": "app",
+          ...inputs,
+        }),
+      },
+    },
+    core: {
+      setOutput: (name, value) => {
+        outputs[name] = value;
+      },
+    },
+  });
+  return outputs;
+}
+
+test("optional checks follow package capabilities, while explicit commands remain required", async (t) => {
+  assert.deepEqual(
+    await projectOptions(t, { scripts: { test: "node --test" } }),
+    {
+      build: "",
+      lint: "",
+      test: "true",
+      distribution: false,
+    },
+  );
+  assert.deepEqual(
+    await projectOptions(
+      t,
+      { scripts: { build: "ncc build index.js", test: "node --test" } },
+      {},
+      true,
+    ),
+    {
+      build: "build",
+      lint: "",
+      test: "true",
+      distribution: true,
+    },
+  );
+  assert.deepEqual(
+    await projectOptions(
+      t,
+      {},
+      { build: "compile", lint: "true", test: '{"command":"contract"}' },
+    ),
+    {
+      build: "compile",
+      lint: "true",
+      test: '{"command":"contract"}',
+      distribution: false,
+    },
+  );
+});
+
+test("container defaults use the source mapping and disabled checks need no application files", async (t) => {
+  const result = await projectOptions(
+    t,
+    { scripts: { test: "node --test" } },
+    {
+      container: '{"image":"example/image","pathMapping":{"/app":"app"}}',
+      "working-directory": "/app",
+    },
+  );
+  assert.equal(result.test, "true");
+  assert.equal(result.build, "");
+  assert.equal(result.distribution, false);
+  const disabled = await projectOptions(
+    t,
+    {},
+    { checks: false, "working-directory": "/missing" },
+  );
+  assert.equal(disabled.distribution, false);
 });
