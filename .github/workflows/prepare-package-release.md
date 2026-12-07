@@ -3,7 +3,7 @@
 # GitHub Reusable Workflow: Prepare Node.js Package Release
 
 <div align="center">
-  <img src="https://opengraph.githubassets.com/dd439f24a43a659779a2354d45d4908f35e39feb263e8b6bfd6009c9c69daaf5/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Prepare Node.js Package Release" />
+  <img src="https://opengraph.githubassets.com/f86f31978df7be794acaa15f706c9262251de152735c1be87055a4436cc1083e/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Prepare Node.js Package Release" />
 </div>
 
 ---
@@ -112,7 +112,7 @@ on:
 permissions: {}
 jobs:
   prepare-package-release:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/prepare-package-release.yml@64632ba90b771d20337b737d8b0ccee0cb7bae58 # 3.1.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/prepare-package-release.yml@95420be2b4dc2e832b3e754d8b3779309a4259b2 # 4.0.0
     permissions:
       actions: write
       contents: write
