@@ -36,7 +36,7 @@ Producer calls require `actions: read` and `contents: read`. Lint and test actio
 upload validated artifacts; the caller publishes them once with Common's
 `publish-ci-reports.yml` after all checks. Configure publication destinations,
 write permissions and provider credentials only on that outer call.
-Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/5.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
+Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/6.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
 for the caller workflow, permissions and separate completion gate.
 
 ### Permissions

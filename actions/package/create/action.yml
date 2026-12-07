@@ -65,7 +65,7 @@ runs:
 
     # jscpd:ignore-start
     - id: working-directory
-      uses: hoverkraft-tech/ci-github-common/actions/working-directory@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+      uses: hoverkraft-tech/ci-github-common/actions/working-directory@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
       with:
         working-directory: ${{ inputs.working-directory }}
         enforce-path-in-workspace: "false"
@@ -73,7 +73,7 @@ runs:
 
     - name: Download build artifacts
       if: inputs.build-artifact-id != ''
-      uses: hoverkraft-tech/ci-github-common/actions/download-artifact@26f3d6878844ec53849eec6ac75af8d14ea402e9 # 5.0.0
+      uses: hoverkraft-tech/ci-github-common/actions/download-artifact@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
       with:
         artifact-ids: ${{ inputs.build-artifact-id }}
         path: ${{ inputs.build-artifact-path }}
