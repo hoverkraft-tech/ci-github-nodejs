@@ -30,12 +30,16 @@ cleans generated output before `build` invokes the bundler.
 
 Commit the updated distribution. The Node.js continuous-integration workflow
 runs each action package selected by the caller's native GitHub matrix.
-Add new package directories to the matrix in `__checks.yml`. It builds packages declaring a build script, verifies committed output and tests isolated bundles on a host and in a
-Node.js container after the build produces package-local `dist/` output. A root
-composite action wrapping a CLI does not make the entire monorepo an action bundle.
-The freshness check still rejects deleted committed output. The normal test script supplies file selection and runner
-options; CI adds native reporters. Keep `test:distribution` only for a different
-bundle contract suite. Repository security checks run once.
+Add new package directories to the matrix in `__checks.yml`. Distribution checks
+apply to any package with a tracked `dist/index.js` and an enabled build. No action
+manifest is required. Ignored build output and nested workspace distributions do
+not opt the parent project into bundle checks. The workflow verifies committed
+output and tests isolated bundles on a host and in a Node.js container after a
+successful build. Deleting committed output still fails the freshness check.
+The normal test script supplies file selection and runner options; CI adds native
+reporters. Distribution contract tests load the supplied `ACTION_ENTRYPOINT`.
+Keep `test:distribution` only for a different bundle contract suite. Repository
+security checks run once.
 Normal PR CI uploads successful build output before the stale-distribution check.
 The [trusted writer](../../.github/workflows/__commit-action-distributions.yml)
 validates and commits it for allowed dependency PRs; no separate rebuild runs.
