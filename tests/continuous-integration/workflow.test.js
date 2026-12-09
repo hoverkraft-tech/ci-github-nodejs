@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs, { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -162,7 +161,6 @@ function canRun(
     testEnabled = true,
     lintEnabled = true,
     shards = 1,
-    distribution = false,
   } = {},
 ) {
   const job = workflow.jobs[jobId];
@@ -177,7 +175,7 @@ function canRun(
         "test-shards": String(shards),
       },
     },
-    build: { result: build, outputs: { distribution: String(distribution) } },
+    build: { result: build, outputs: {} },
     "discover-packages": {
       result: discovery,
       outputs: { directories: '["."]' },
@@ -224,7 +222,7 @@ for (const [input, commands] of [
   });
 }
 
-test("canonicalizes package paths for distribution collection", async () => {
+test("canonicalizes working directories for build artifacts", async () => {
   for (const [directory, expected] of [
     ["./", "."],
     ["./actions/test/", "actions/test"],
@@ -606,7 +604,7 @@ test("local reusable workflow callers only supply supported inputs and sufficien
   }
 });
 
-async function projectOptions(t, manifest, inputs = {}, fixture = {}) {
+async function projectOptions(t, manifest, inputs = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-project-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "app"));
@@ -614,18 +612,6 @@ async function projectOptions(t, manifest, inputs = {}, fixture = {}) {
     path.join(root, "app/package.json"),
     JSON.stringify(manifest),
   );
-  execFileSync("git", ["init", "--quiet", root]);
-  for (const [file, contents] of Object.entries(fixture.files || {})) {
-    const filename = path.join(root, "app", file);
-    fs.mkdirSync(path.dirname(filename), { recursive: true });
-    fs.writeFileSync(filename, contents);
-  }
-  if (fixture.tracked?.length)
-    execFileSync("git", ["add", "--", ...fixture.tracked], {
-      cwd: path.join(root, "app"),
-    });
-  for (const file of fixture.deleted || [])
-    fs.rmSync(path.join(root, "app", file));
   const config = Object.fromEntries(
     Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
       name,
@@ -638,14 +624,6 @@ async function projectOptions(t, manifest, inputs = {}, fixture = {}) {
   );
   await runInNewContext(`(async () => { ${step.with.script} })()`, {
     require,
-    exec: {
-      getExecOutput: async (command, args, options) => ({
-        stdout: execFileSync(command, args, {
-          cwd: options.cwd,
-          encoding: "utf8",
-        }),
-      }),
-    },
     process: {
       env: {
         GITHUB_WORKSPACE: root,
@@ -672,24 +650,16 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "",
       lint: "",
       test: "true",
-      distribution: false,
     },
   );
   assert.deepEqual(
-    await projectOptions(
-      t,
-      { scripts: { build: "ncc build index.js", test: "node --test" } },
-      {},
-      {
-        files: { "dist/index.js": "module.exports = {};" },
-        tracked: ["dist/index.js"],
-      },
-    ),
+    await projectOptions(t, {
+      scripts: { build: "ncc build index.js", test: "node --test" },
+    }),
     {
       build: "build",
       lint: "",
       test: "true",
-      distribution: true,
     },
   );
   assert.deepEqual(
@@ -697,16 +667,11 @@ test("optional checks follow package capabilities, while explicit commands remai
       t,
       {},
       { build: "compile", lint: "true", test: '{"command":"contract"}' },
-      {
-        files: { "dist/index.js": "module.exports = {};" },
-        tracked: ["dist/index.js"],
-      },
     ),
     {
       build: "compile",
       lint: "true",
       test: '{"command":"contract"}',
-      distribution: true,
     },
   );
 });
@@ -722,109 +687,35 @@ test("container defaults use the source mapping and disabled checks need no appl
   );
   assert.equal(result.test, "true");
   assert.equal(result.build, "");
-  assert.equal(result.distribution, false);
   const disabled = await projectOptions(
     t,
     {},
     { checks: false, "working-directory": "/missing" },
   );
-  assert.equal(disabled.distribution, false);
+  assert.deepEqual(disabled, { build: "", lint: "", test: "" });
 });
 
-test("distribution checks follow tracked package-local output, including deleted files", async (t) => {
-  const manifest = {
-    scripts: { build: "ncc build index.js", test: "node --test" },
-  };
-  for (const fixture of [
-    {
-      files: {
-        "action.yml": "name: composite",
-        "packages/cli/dist/index.js": "",
-      },
-      tracked: ["packages/cli/dist/index.js"],
-    },
-    { files: { ".gitignore": "dist/\n", "dist/index.js": "" } },
+test("built distributions remain collectable after other CI failures, but not after cancellation or without an artifact", () => {
+  const action = readYaml(".github/workflows/action-ci.yml");
+  for (const [result, artifact, cancelled, expected] of [
+    ["success", "123", false, true],
+    ["failure", "123", false, true],
+    ["failure", "", false, false],
+    ["success", "123", true, false],
   ]) {
     assert.equal(
-      (await projectOptions(t, manifest, {}, fixture)).distribution,
-      false,
+      Boolean(
+        evaluate(
+          action.jobs.distribution.if,
+          {
+            needs: {
+              ci: { result, outputs: { "build-artifact-id": artifact } },
+            },
+          },
+          { cancelled },
+        ).value,
+      ),
+      expected,
     );
   }
-  const tracked = {
-    files: { "dist/index.js": "" },
-    tracked: ["dist/index.js"],
-  };
-  assert.equal(
-    (
-      await projectOptions(
-        t,
-        manifest,
-        {},
-        { ...tracked, deleted: ["dist/index.js"] },
-      )
-    ).distribution,
-    true,
-  );
-  assert.equal(
-    (await projectOptions(t, manifest, { build: "" }, tracked)).distribution,
-    false,
-  );
-});
-
-test("only package-local build output enables bundle validation", async (t) => {
-  // Arrange - A monorepo has nested build output, not a root action bundle.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-distribution-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(root, "packages/cli/dist"), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, "packages/cli/dist/index.js"),
-    "module.exports = {};",
-  );
-  const step = workflow.jobs.build.steps.find(
-    (item) => item.id === "distribution",
-  );
-  const detect = async (directory) => {
-    const outputs = {};
-    await runInNewContext(`(async () => { ${step.with.script} })()`, {
-      require,
-      process: {
-        env: { GITHUB_WORKSPACE: root, WORKING_DIRECTORY: directory },
-      },
-      core: {
-        setOutput: (name, value) => {
-          outputs[name] = value;
-        },
-      },
-    });
-    return outputs.enabled;
-  };
-
-  // Act
-  const monorepo = await detect(".");
-  const bundledPackage = await detect("packages/cli");
-
-  // Assert
-  assert.equal(monorepo, false);
-  assert.equal(bundledPackage, true);
-  fs.rmSync(path.join(root, "packages/cli/dist/index.js"));
-  assert.equal(await detect("packages/cli"), false);
-});
-
-test("bundle checks require build output and still run after a stale-distribution failure", () => {
-  assert.equal(canRun("distribution"), false);
-  assert.equal(canRun("distribution", { distribution: true }), true);
-  assert.equal(
-    canRun("distribution", { build: "failure", distribution: true }),
-    true,
-  );
-  assert.equal(canRun("distribution", { build: "failure" }), false);
-  assert.equal(canRun("distribution", { build: "skipped" }), false);
-  assert.equal(
-    canRun("distribution", { distribution: true, cancelled: true }),
-    false,
-  );
-  assert.equal(
-    canRun("distribution", { distribution: true, inputs: { checks: false } }),
-    false,
-  );
 });
