@@ -161,6 +161,7 @@ function canRun(
     testEnabled = true,
     lintEnabled = true,
     shards = 1,
+    distribution = false,
   } = {},
 ) {
   const job = workflow.jobs[jobId];
@@ -175,7 +176,7 @@ function canRun(
         "test-shards": String(shards),
       },
     },
-    build: { result: build, outputs: {} },
+    build: { result: build, outputs: { distribution: String(distribution) } },
     "discover-packages": {
       result: discovery,
       outputs: { directories: '["."]' },
@@ -652,7 +653,7 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "",
       lint: "",
       test: "true",
-      distribution: false,
+      "action-package": false,
     },
   );
   assert.deepEqual(
@@ -666,7 +667,7 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "build",
       lint: "",
       test: "true",
-      distribution: true,
+      "action-package": true,
     },
   );
   assert.deepEqual(
@@ -679,7 +680,7 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "compile",
       lint: "true",
       test: '{"command":"contract"}',
-      distribution: false,
+      "action-package": false,
     },
   );
 });
@@ -695,11 +696,63 @@ test("container defaults use the source mapping and disabled checks need no appl
   );
   assert.equal(result.test, "true");
   assert.equal(result.build, "");
-  assert.equal(result.distribution, false);
+  assert.equal(result["action-package"], false);
   const disabled = await projectOptions(
     t,
     {},
     { checks: false, "working-directory": "/missing" },
   );
-  assert.equal(disabled.distribution, false);
+  assert.equal(disabled["action-package"], false);
+});
+
+test("only package-local build output enables bundle validation", async (t) => {
+  // Arrange - A monorepo has nested build output, not a root action bundle.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-distribution-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "packages/cli/dist"), { recursive: true });
+  const step = workflow.jobs.build.steps.find(
+    (item) => item.id === "distribution",
+  );
+  const detect = async (directory) => {
+    const outputs = {};
+    await runInNewContext(`(async () => { ${step.with.script} })()`, {
+      require,
+      process: {
+        env: { GITHUB_WORKSPACE: root, WORKING_DIRECTORY: directory },
+      },
+      core: {
+        setOutput: (name, value) => {
+          outputs[name] = value;
+        },
+      },
+    });
+    return outputs.enabled;
+  };
+
+  // Act
+  const monorepo = await detect(".");
+  const bundledPackage = await detect("packages/cli");
+
+  // Assert
+  assert.equal(monorepo, false);
+  assert.equal(bundledPackage, true);
+});
+
+test("bundle checks require build output and still run after a stale-distribution failure", () => {
+  assert.equal(canRun("distribution"), false);
+  assert.equal(canRun("distribution", { distribution: true }), true);
+  assert.equal(
+    canRun("distribution", { build: "failure", distribution: true }),
+    true,
+  );
+  assert.equal(canRun("distribution", { build: "failure" }), false);
+  assert.equal(canRun("distribution", { build: "skipped" }), false);
+  assert.equal(
+    canRun("distribution", { distribution: true, cancelled: true }),
+    false,
+  );
+  assert.equal(
+    canRun("distribution", { distribution: true, inputs: { checks: false } }),
+    false,
+  );
 });

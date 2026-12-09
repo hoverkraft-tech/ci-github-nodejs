@@ -250,7 +250,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      distribution: ${{ steps.project.outputs.distribution }}
+      action-package: ${{ steps.project.outputs.action-package }}
       container-image: ${{ steps.parse.outputs.container-image }}
       container-env: ${{ steps.parse.outputs.container-env }}
       container-options: ${{ steps.parse.outputs.container-options }}
@@ -316,7 +316,7 @@ jobs:
             for (const key of checks) {
               core.setOutput(key, config[key] === 'auto' ? (capabilities[key] ? (key === 'build' ? 'build' : 'true') : '') : config[key]);
             }
-            core.setOutput('distribution', Boolean(project && !config.container && scripts.build && ['action.yml', 'action.yaml'].some(file => fs.existsSync(path.join(project, file)))));
+            core.setOutput('action-package', Boolean(project && !config.container && scripts.build && ['action.yml', 'action.yaml'].some(file => fs.existsSync(path.join(project, file)))));
 
       - id: test-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -752,6 +752,7 @@ jobs:
       packages: read
     outputs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
+      distribution: ${{ steps.distribution.outputs.enabled }}
     steps:
       - uses: hoverkraft-tech/ci-github-common/actions/checkout@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
         if: inputs.container == ''
@@ -787,15 +788,28 @@ jobs:
           build-env: ${{ needs.prepare.outputs.build-env }}
           build-artifact: ${{ steps.build-artifact.outputs.artifact }}
 
+      - name: Detect built action distribution
+        id: distribution
+        if: needs.prepare.outputs.action-package == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WORKING_DIRECTORY: ${{ needs.prepare.outputs.working-directory }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const directory = path.resolve(process.env.GITHUB_WORKSPACE, process.env.WORKING_DIRECTORY, 'dist');
+            core.setOutput('enabled', fs.existsSync(directory));
+
       - name: Collect built action distribution
-        if: needs.prepare.outputs.distribution == 'true' && github.event_name == 'pull_request'
+        if: steps.distribution.outputs.enabled == 'true' && github.event_name == 'pull_request'
         uses: hoverkraft-tech/ci-github-common/actions/action-distributions@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
         with:
           operation: collect
           working-directories: ${{ needs.prepare.outputs.working-directory }}
 
       - name: Verify the committed action distribution
-        if: needs.prepare.outputs.distribution == 'true'
+        if: needs.prepare.outputs.action-package == 'true'
         shell: bash
         working-directory: ${{ inputs.working-directory }}
         run: |
@@ -808,8 +822,8 @@ jobs:
 
   distribution:
     name: Bundle (${{ matrix.environment }})
-    if: inputs.checks && needs.prepare.outputs.distribution == 'true'
-    needs: prepare
+    if: ${{ !cancelled() && inputs.checks && needs.build.outputs.distribution == 'true' }}
+    needs: build
     runs-on: *ci-runner
     timeout-minutes: 15
     permissions:
