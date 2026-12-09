@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-05
 - Partially supersedes [ADR 0002](0002-lightweight-ci-preparation.md).
+- Distribution responsibilities in generic CI are superseded by [ADR 0006](0006-focused-action-ci.md).
 
 ## Original decision (superseded)
 

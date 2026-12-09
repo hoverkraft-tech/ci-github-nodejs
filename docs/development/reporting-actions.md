@@ -28,19 +28,20 @@ package owns its native-engine test dependencies and fixtures; workflow contract
 tests stay under `tests/continuous-integration`. The package's `prebuild` script
 cleans generated output before `build` invokes the bundler.
 
-Commit the updated distribution. The Node.js continuous-integration workflow
-runs each action package selected by the caller's native GitHub matrix.
-Add new package directories to the matrix in `__checks.yml`. Distribution checks
-apply to any package with a tracked `dist/index.js` and an enabled build. No action
-manifest is required. Ignored build output and nested workspace distributions do
-not opt the parent project into bundle checks. The workflow verifies committed
-output and tests isolated bundles on a host and in a Node.js container after a
-successful build. Deleting committed output still fails the freshness check.
+Commit the updated distribution. The [action CI workflow](../../.github/workflows/action-ci.md)
+runs bundled action packages selected by the caller's native GitHub matrix.
+Add new bundled packages to its matrix in `__checks.yml`; packages without a bundle
+use the generic continuous-integration workflow. Each directory appears once.
+Action CI delegates build, lint and source tests to generic CI, then restores its
+build artifact to verify committed output. It does not rebuild. Missing output or
+deleted chunks fail validation. Independent host and Node.js container jobs test
+the committed bundle in isolation.
 The normal test script supplies file selection and runner options; CI adds native
 reporters. Distribution contract tests load the supplied `ACTION_ENTRYPOINT`.
 Keep `test:distribution` only for a different bundle contract suite. Repository
 security checks run once.
-Normal PR CI uploads successful build output before the stale-distribution check.
+Action CI collects successful build output before the stale-distribution check,
+including when other checks fail.
 The [trusted writer](../../.github/workflows/__commit-action-distributions.yml)
 validates and commits it for allowed dependency PRs; no separate rebuild runs.
 Dedicated lint and test workflows verify actual native report retention.
