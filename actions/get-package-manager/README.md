@@ -34,7 +34,7 @@ Action to detect the package manager used. Supports Yarn, pnpm, and npm
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/get-package-manager@95420be2b4dc2e832b3e754d8b3779309a4259b2 # 4.0.0
+- uses: hoverkraft-tech/ci-github-nodejs/actions/get-package-manager@3dd979fbf23d337919b7ff1d97148ecb54d94cae # 5.0.0
   with:
     # Working directory where the dependencies are installed.
     # Can be absolute or relative to the repository root.
