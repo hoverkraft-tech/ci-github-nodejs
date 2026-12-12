@@ -222,7 +222,7 @@ for (const [input, commands] of [
   });
 }
 
-test("canonicalizes package paths for distribution collection", async () => {
+test("canonicalizes working directories for build artifacts", async () => {
   for (const [directory, expected] of [
     ["./", "."],
     ["./actions/test/", "actions/test"],
@@ -604,7 +604,7 @@ test("local reusable workflow callers only supply supported inputs and sufficien
   }
 });
 
-async function projectOptions(t, manifest, inputs = {}, action = false) {
+async function projectOptions(t, manifest, inputs = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-project-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "app"));
@@ -612,8 +612,6 @@ async function projectOptions(t, manifest, inputs = {}, action = false) {
     path.join(root, "app/package.json"),
     JSON.stringify(manifest),
   );
-  if (action)
-    fs.writeFileSync(path.join(root, "app/action.yml"), "name: fixture");
   const config = Object.fromEntries(
     Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
       name,
@@ -652,21 +650,16 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "",
       lint: "",
       test: "true",
-      distribution: false,
     },
   );
   assert.deepEqual(
-    await projectOptions(
-      t,
-      { scripts: { build: "ncc build index.js", test: "node --test" } },
-      {},
-      true,
-    ),
+    await projectOptions(t, {
+      scripts: { build: "ncc build index.js", test: "node --test" },
+    }),
     {
       build: "build",
       lint: "",
       test: "true",
-      distribution: true,
     },
   );
   assert.deepEqual(
@@ -679,7 +672,6 @@ test("optional checks follow package capabilities, while explicit commands remai
       build: "compile",
       lint: "true",
       test: '{"command":"contract"}',
-      distribution: false,
     },
   );
 });
@@ -695,11 +687,10 @@ test("container defaults use the source mapping and disabled checks need no appl
   );
   assert.equal(result.test, "true");
   assert.equal(result.build, "");
-  assert.equal(result.distribution, false);
   const disabled = await projectOptions(
     t,
     {},
     { checks: false, "working-directory": "/missing" },
   );
-  assert.equal(disabled.distribution, false);
+  assert.deepEqual(disabled, { build: "", lint: "", test: "" });
 });

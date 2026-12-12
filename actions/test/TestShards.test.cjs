@@ -5,9 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 const { TestShards } = require("./TestShards.cjs");
-const { TestCommand } = require(
-  process.env.ACTION_ENTRYPOINT || "./src/index.js",
-);
+const { TestCommand } = require("./src/index.js");
 const packageDirectory = __dirname;
 
 const identity = { runId: "123", attempt: "2", sha: "source-sha" };

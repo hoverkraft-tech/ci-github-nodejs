@@ -1,8 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { ReportDefinition } = require(
-  process.env.ACTION_ENTRYPOINT || "./ReportDefinition.cjs",
-);
+const { ReportDefinition } = require("./ReportDefinition.cjs");
 
 test("prebuilt checks require explicit source identity and map paths to the checkout", () => {
   const input = {

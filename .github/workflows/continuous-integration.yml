@@ -32,9 +32,6 @@ on:
       build:
         description: |
           Defaults to auto: run the build script when declared. Explicit commands remain required.
-          Action packages upload successful builds before verifying committed dist/ and testing
-          the bundle in isolation. Configure Common's [trusted writer](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
-          to commit output for allowed dependency PRs; no separate rebuild workflow is needed.
           Build parameters. Accepts newline-separated commands, a JSON array, or a JSON object.
           An empty or whitespace-only string skips the build job; tests and optional packaging can run without it.
           For string, provide a list of commands to run during the build step, one per line.
@@ -155,7 +152,6 @@ on:
           Directory containing the project's package.json. Defaults to the repository root.
           Use a caller matrix to run independent packages through this same workflow.
           Build, lint and test default to auto; explicit commands remain required.
-          Action packages with a build script also validate their committed distribution.
         type: string
         required: false
         default: "."
@@ -250,7 +246,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      distribution: ${{ steps.project.outputs.distribution }}
       container-image: ${{ steps.parse.outputs.container-image }}
       container-env: ${{ steps.parse.outputs.container-env }}
       container-options: ${{ steps.parse.outputs.container-options }}
@@ -296,13 +291,13 @@ jobs:
             const checks = ['build', 'lint', 'test'];
             const enabled = value => !['', 'false', 'null'].includes(value.trim());
             const inspect = config.checks && checks.some(key => config[key] === 'auto' || (!config.container && enabled(config[key])));
-            let scripts = {}, dependencies = {}, project;
+            let scripts = {}, dependencies = {};
             if (inspect) {
               const container = config.container.trim().startsWith('{') ? JSON.parse(config.container) : {};
               const test = config.test.trim().startsWith('{') ? JSON.parse(config.test) : {};
               const directory = config.container ? test['source-prefix'] || container.pathMapping?.[config['working-directory']] || '.' : config['working-directory'];
               const root = fs.realpathSync(process.env.GITHUB_WORKSPACE);
-              project = fs.realpathSync(path.resolve(root, directory));
+              const project = fs.realpathSync(path.resolve(root, directory));
               if (project !== root && !project.startsWith(root + path.sep)) throw new Error('Project must be inside the workspace.');
               const manifest = JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8'));
               scripts = manifest.scripts || {};
@@ -316,7 +311,6 @@ jobs:
             for (const key of checks) {
               core.setOutput(key, config[key] === 'auto' ? (capabilities[key] ? (key === 'build' ? 'build' : 'true') : '') : config[key]);
             }
-            core.setOutput('distribution', Boolean(project && !config.container && scripts.build && ['action.yml', 'action.yaml'].some(file => fs.existsSync(path.join(project, file)))));
 
       - id: test-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -786,50 +780,6 @@ jobs:
           build-commands: ${{ needs.prepare.outputs.build-commands }}
           build-env: ${{ needs.prepare.outputs.build-env }}
           build-artifact: ${{ steps.build-artifact.outputs.artifact }}
-
-      - name: Collect built action distribution
-        if: needs.prepare.outputs.distribution == 'true' && github.event_name == 'pull_request'
-        uses: hoverkraft-tech/ci-github-common/actions/action-distributions@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
-        with:
-          operation: collect
-          working-directories: ${{ needs.prepare.outputs.working-directory }}
-
-      - name: Verify the committed action distribution
-        if: needs.prepare.outputs.distribution == 'true'
-        shell: bash
-        working-directory: ${{ inputs.working-directory }}
-        run: |
-          changes=$(git status --porcelain --untracked-files=all -- dist)
-          if [ -n "$changes" ]; then
-            printf '%s\n' "$changes"
-            echo '::error::Distribution is stale. Run npm run build in this package and commit its output.'
-            exit 1
-          fi
-
-  distribution:
-    name: Bundle (${{ matrix.environment }})
-    if: inputs.checks && needs.prepare.outputs.distribution == 'true'
-    needs: prepare
-    runs-on: *ci-runner
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        environment: [host, container]
-    container: ${{ matrix.environment == 'container' && 'node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc' || '' }}
-    steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: $/actions/setup-node
-        with:
-          working-directory: ${{ inputs.working-directory }}
-          ignore-scripts: ${{ inputs.ignore-scripts }}
-      - uses: hoverkraft-tech/ci-github-common/actions/quality/test-action-distribution@090e43bce59e58fdb6b7a768a4b003a922ea7ebf # 6.0.0
-        with:
-          working-directory: ${{ inputs.working-directory }}
 
   test:
     if: >-

@@ -28,15 +28,20 @@ package owns its native-engine test dependencies and fixtures; workflow contract
 tests stay under `tests/continuous-integration`. The package's `prebuild` script
 cleans generated output before `build` invokes the bundler.
 
-Commit the updated distribution. The Node.js continuous-integration workflow
-runs each action package selected by the caller's native GitHub matrix.
-Add new package directories to the matrix in `__checks.yml`. It builds packages declaring a build script, verifies committed output and tests isolated bundles on a host and in a
-Node.js container. The normal test script supplies file selection and runner
-options; CI adds native reporters. Keep `test:distribution` only for a different
-bundle contract suite. Repository security checks run once.
-Normal PR CI uploads successful build output before the stale-distribution check.
-The [trusted writer](../../.github/workflows/__commit-action-distributions.yml)
-validates and commits it for allowed dependency PRs; no separate rebuild runs.
+Commit the updated distribution. Every package in the native matrix calls the generic Node.js
+`continuous-integration.yml`. Bundled packages request the ordinary build artifact
+with `build: '{"artifact":"dist"}'`. Package scripts define build, lint and tests;
+repository security checks run once. Dedicated action integration workflows
+exercise the committed bundles through their public action interfaces.
+
+After the package matrix, Common's existing `action-distributions.yml` compares
+those build artifacts with committed output, including added and deleted chunks.
+It neither rebuilds nor uploads another artifact. Its trusted `workflow_run`
+caller can commit the same output for authorized dependency PRs. Test and build
+jobs receive no writer credentials. See the
+[distribution workflow](https://github.com/hoverkraft-tech/ci-github-common/blob/main/.github/workflows/action-distributions.md)
+for setup, path restrictions and recovery.
+
 Dedicated lint and test workflows verify actual native report retention.
 The outer `publish-ci-reports.yml` workflow handles publication.
 See the [lint action](../../actions/lint/README.md) and
