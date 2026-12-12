@@ -1,14 +1,23 @@
-# ADR 0007: Use normal CI and Common distribution maintenance
+# ADR 0006: Use normal CI and Common distribution maintenance
 
 - Status: Accepted
 - Date: 2026-12-12
-- Supersedes: [ADR 0006](0006-focused-action-ci.md)
+- Partially supersedes [ADR 0005](0005-action-project-ci.md).
+
+## Context
+
+Detecting committed bundles in `continuous-integration.yml` couples ordinary
+Node.js CI to GitHub Action distribution requirements. Applications and workspace
+builds should not acquire bundle checks based on their file layout.
+
+Generic CI already builds, tests and uploads artifacts. A separate action CI
+workflow would duplicate orchestration that generic CI and Common already provide.
 
 ## Decision
 
-Remove `action-ci.yml`. Generic `continuous-integration.yml` already builds,
-tests and uploads artifacts. Its caller requests `build: '{"artifact":"dist"}'`
-for packages with committed bundles. One native matrix lists all action packages.
+Call generic `continuous-integration.yml` once per action package through a native
+matrix. Packages with committed bundles request `build: '{"artifact":"dist"}'`.
+Package scripts define build, lint and tests; repository security checks run once.
 
 Common's existing `action-distributions.yml` consumes those artifacts directly:
 CI compares them with committed output; the trusted completion caller can commit
@@ -21,6 +30,9 @@ integration workflows remain responsible for behavior validation.
 Application CI remains generic. Action maintenance lives in Common, with its
 existing author, path and current-head guards. Missing output and stale chunks
 fail comparison. Partial reruns cannot reuse earlier-attempt artifacts.
+
+The trusted writer remains a separate `workflow_run` workflow; no App credentials
+enter pull request jobs. Reports are published by the outer caller.
 
 Release Common first using released Node.js tooling. Replace Node.js's candidate
 Common pin with that release before merging, then release Node.js and update
