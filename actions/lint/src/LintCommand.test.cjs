@@ -5,7 +5,7 @@ const { stripVTControlCharacters } = require("node:util");
 const os = require("node:os");
 const path = require("node:path");
 const { describe, it } = require("node:test");
-const { LintCommand } = require(process.env.ACTION_ENTRYPOINT || "./index.js");
+const { LintCommand } = require("./index.js");
 
 describe("LintCommand", () => {
   it("preserves mixed project scripts and forwards package-manager arguments", (t) => {

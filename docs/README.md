@@ -8,3 +8,5 @@
 - [Optional Vitest sharding decision](adr/0004-optional-vitest-sharding.md)
 - [Action package CI decision](adr/0005-action-project-ci.md)
 - [Focused action CI decision](adr/0006-focused-action-ci.md)
+
+- [Normal CI and distribution maintenance](adr/0007-normal-ci-and-distribution-maintenance.md)

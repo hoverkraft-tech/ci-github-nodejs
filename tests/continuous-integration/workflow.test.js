@@ -694,28 +694,3 @@ test("container defaults use the source mapping and disabled checks need no appl
   );
   assert.deepEqual(disabled, { build: "", lint: "", test: "" });
 });
-
-test("built distributions remain collectable after other CI failures, but not after cancellation or without an artifact", () => {
-  const action = readYaml(".github/workflows/action-ci.yml");
-  for (const [result, artifact, cancelled, expected] of [
-    ["success", "123", false, true],
-    ["failure", "123", false, true],
-    ["failure", "", false, false],
-    ["success", "123", true, false],
-  ]) {
-    assert.equal(
-      Boolean(
-        evaluate(
-          action.jobs.distribution.if,
-          {
-            needs: {
-              ci: { result, outputs: { "build-artifact-id": artifact } },
-            },
-          },
-          { cancelled },
-        ).value,
-      ),
-      expected,
-    );
-  }
-});

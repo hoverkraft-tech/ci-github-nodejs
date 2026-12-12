@@ -69,7 +69,6 @@ _Actions focused on discovering and preparing the Node.js environment._
 ### Continuous Integration
 
 - [Continuous Integration](.github/workflows/continuous-integration.md): documentation for the reusable Node.js CI workflow.
-- [Action CI](.github/workflows/action-ci.md): build, lint, test and validate a committed Node.js action bundle.
 
 ### Release
 

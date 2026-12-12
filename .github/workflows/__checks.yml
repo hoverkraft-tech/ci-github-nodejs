@@ -27,11 +27,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory:
-          - actions/package/restore
-          - actions/release/finalize
-          - actions/release/prepare
-          - actions/release/verify
+        include:
+          - directory: actions/package/restore
+          - directory: actions/release/finalize
+          - directory: actions/release/prepare
+          - directory: actions/release/verify
+          - directory: actions/lint
+            build: '{"artifact":"dist"}'
+          - directory: actions/test
+            build: '{"artifact":"dist"}'
     uses: $/.github/workflows/continuous-integration.yml
     permissions:
       actions: read
@@ -40,26 +44,18 @@ jobs:
       security-events: write
     with:
       working-directory: ${{ matrix.directory }}
-      code-ql: ""
-      dependency-review: false
+      build: ${{ matrix.build || 'auto' }}
+      code-ql: ${{ strategy.job-index == 0 && 'typescript' || '' }}
+      dependency-review: ${{ strategy.job-index == 0 }}
 
-  action-ci:
-    name: Action CI (${{ matrix.directory }})
-    strategy:
-      fail-fast: false
-      matrix:
-        directory:
-          - actions/lint
-          - actions/test
-    uses: $/.github/workflows/action-ci.yml
+  distributions:
+    needs: continuous-integration
+    if: ${{ !cancelled() }}
+    uses: hoverkraft-tech/ci-github-common/.github/workflows/action-distributions.yml@b8068cd7b97363c5e66932e167bdf95f2dcbf884 # PR #709
     permissions:
       actions: read
       contents: read
-      packages: read
-      security-events: write
-    with:
-      working-directory: ${{ matrix.directory }}
-      repository-checks: ${{ strategy.job-index == 0 }}
+      pull-requests: read
 
   test-release:
     name: Test release preparation and recovery
