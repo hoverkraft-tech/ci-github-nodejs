@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { describe, it } = require("node:test");
-const { TestCommand } = require(process.env.ACTION_ENTRYPOINT || "./index.js");
+const { TestCommand } = require("./index.js");
 
 const project = (t, manifest = {}) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "test-command-"));

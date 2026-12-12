@@ -1,8 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { ReportDefinition } = require(
-  process.env.ACTION_ENTRYPOINT || "./ReportDefinition.cjs",
-);
+const { ReportDefinition } = require("./ReportDefinition.cjs");
 test("lint definitions retain lint-only selectors and map the measured project", () => {
   const input = {
     workspace: "/checkout",

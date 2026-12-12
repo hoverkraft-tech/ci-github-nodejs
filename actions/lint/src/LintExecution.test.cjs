@@ -3,9 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { LintCommand, LintExecution } = require(
-  process.env.ACTION_ENTRYPOINT || "./index.js",
-);
+const { LintCommand, LintExecution } = require("./index.js");
 
 for (const failure of [0, 1, new Error("Tool unavailable")]) {
   test(`retains every check's reports after ${failure instanceof Error ? "a launch error" : `exit code ${failure}`}`, async (t) => {

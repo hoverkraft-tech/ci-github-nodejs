@@ -1,6 +1,6 @@
 # ADR 0006: Separate action distribution checks from generic CI
 
-- Status: accepted
+- Status: Superseded by [ADR 0007](0007-normal-ci-and-distribution-maintenance.md)
 - Date: 2026-12-09
 - Partially supersedes [ADR 0005](0005-action-project-ci.md).
 
