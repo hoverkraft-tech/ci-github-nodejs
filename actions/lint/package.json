@@ -17,8 +17,7 @@
     "@astrojs/check": "0.9.12",
     "@biomejs/biome": "2.6.10",
     "astro": "7.4.14",
-    "eslint": "10.16.0",
-    "typescript": "7.0.2"
+    "eslint": "10.16.0"
   },
   "license": "MIT"
 }
