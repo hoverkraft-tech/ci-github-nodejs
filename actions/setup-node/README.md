@@ -34,7 +34,7 @@ Action to setup Node.js and install dependencies according to the package manage
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/setup-node@95420be2b4dc2e832b3e754d8b3779309a4259b2 # 4.0.0
+- uses: hoverkraft-tech/ci-github-nodejs/actions/setup-node@3dd979fbf23d337919b7ff1d97148ecb54d94cae # 5.0.0
   with:
     # Install project dependencies after configuring Node.js and the package manager.
     # Set false when only tooling is needed, such as packaging prepared build files,
