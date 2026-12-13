@@ -34,8 +34,10 @@ cleans generated output before `build` invokes the bundler.
 
 Commit the updated distribution. Every package in the native matrix calls the generic Node.js
 `continuous-integration.yml`. Bundled packages request the ordinary build artifact
-with `build: '{"artifact":"dist"}'`. Package scripts define build, lint and tests;
-repository security checks run once. Dedicated action integration workflows
+with `build: '{"artifact":"dist"}'`. Package scripts define build, lint and tests.
+The first matrix job runs [CodeQL](../../.github/codeql/config.yml) once for
+the repository and reviews dependencies on pull requests. CodeQL scans JavaScript
+and TypeScript sources and excludes generated bundles. Dedicated integration workflows
 exercise the committed bundles through their public action interfaces.
 
 After the package matrix, Common's existing `action-distributions.yml` compares
