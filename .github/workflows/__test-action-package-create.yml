@@ -198,7 +198,7 @@ jobs:
 
       - name: Assert - Download package tarball artifact by ID
         id: download-package-tarball
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@52308636747698203fee514dbb4e74a7a716be77 # 7.0.0
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@d851f5469b2817379e43e1f56e4a771ef9f1114e # 7.0.1
         with:
           artifact-ids: ${{ matrix.package-tarball-artifact-id }}
           path: ${{ runner.temp }}
