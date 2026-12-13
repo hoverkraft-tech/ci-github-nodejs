@@ -4,12 +4,18 @@
   "private": true,
   "description": "Report definition bundled for the test action",
   "scripts": {
-    "test": "node --test --test-coverage-include=src/** --test-coverage-include=TestShards.cjs --test-coverage-exclude=**/*.test.cjs src/*.test.cjs *.test.cjs",
+    "test": "node --test '--test-coverage-include=src/**' '--test-coverage-include=TestShards.cjs' '--test-coverage-exclude=**/*.test.cjs'",
+    "test:watch": "node --test --watch",
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "ncc build src/index.js --out dist --target es2022 --no-cache --minify --license licenses.txt"
   },
+  "author": "hoverkraft",
+  "license": "MIT",
   "engines": {
     "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "shell-quote": "1.12.0"
   },
   "devDependencies": {
     "@vercel/ncc": "0.45.0",
@@ -17,9 +23,5 @@
     "jest": "30.5.2",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
-  },
-  "license": "MIT",
-  "dependencies": {
-    "shell-quote": "1.12.0"
   }
 }

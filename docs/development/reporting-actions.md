@@ -23,6 +23,10 @@ npm test --prefix actions/test
 npm run build --prefix actions/test
 ```
 
+Run `npm run test:watch --prefix actions/test` while editing. Each package's
+`test` script limits coverage to its own sources. The Node.js test preset
+selects reporters and output paths in CI.
+
 Action tests live beside the class or action metadata they exercise. Each action
 package owns its native-engine test dependencies and fixtures; workflow contract
 tests stay under `tests/continuous-integration`. The package's `prebuild` script
