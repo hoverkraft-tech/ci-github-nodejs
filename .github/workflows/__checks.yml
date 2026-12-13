@@ -45,7 +45,7 @@ jobs:
     with:
       working-directory: ${{ matrix.directory }}
       build: ${{ matrix.build || 'auto' }}
-      code-ql: ${{ strategy.job-index == 0 && 'typescript' || '' }}
+      code-ql: ${{ strategy.job-index == 0 && '{"languages":"javascript-typescript","config-file":".github/codeql/config.yml"}' || '' }}
       dependency-review: ${{ strategy.job-index == 0 }}
 
   distributions:
