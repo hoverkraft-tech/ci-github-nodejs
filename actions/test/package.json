@@ -1,6 +1,5 @@
 {
   "name": "test-report-definition",
-  "version": "1.0.0",
   "private": true,
   "description": "Report definition bundled for the test action",
   "scripts": {

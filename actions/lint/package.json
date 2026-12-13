@@ -1,6 +1,5 @@
 {
   "name": "lint-report-definition",
-  "version": "1.0.0",
   "private": true,
   "description": "Report definition bundled for the lint action",
   "scripts": {

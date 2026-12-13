@@ -1,6 +1,5 @@
 {
   "name": "release-verify-tests",
-  "version": "1.0.0",
   "private": true,
   "description": "Verify published packages and their release versions",
   "type": "commonjs",

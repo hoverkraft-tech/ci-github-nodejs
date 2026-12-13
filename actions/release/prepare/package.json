@@ -1,6 +1,5 @@
 {
   "name": "release-prepare-tests",
-  "version": "1.0.0",
   "private": true,
   "description": "Prepare package versions and workspaces for release",
   "type": "commonjs",
