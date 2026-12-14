@@ -4,13 +4,8 @@
 paths:
   .github/workflows/continuous-integration.yml:
     ignore:
-      - 'both "username" and "password" must be specified in "credentials" section'
-      - '"credentials" section is scalar node but mapping node is expected'
-      - '"container" section is alias node but mapping node is expected'
-      - '"env" section must be mapping node but got scalar node'
       - '"ports" section must be sequence node but got scalar node'
       - '"volumes" section must be sequence node but got scalar node'
-      - '"runs-on" section is alias node but mapping node is expected'
   .github/workflows/__main-ci.yml:
     ignore:
       - ^unknown permission scope "code-quality"\.
@@ -21,8 +16,5 @@ paths:
     ignore:
       - ^unknown permission scope "code-quality"\.
   .github/workflows/__shared-ci.yml:
-    ignore:
-      - ^unknown permission scope "code-quality"\.
-  .github/workflows/__test-workflow-continuous-integration.yml:
     ignore:
       - ^unknown permission scope "code-quality"\.
