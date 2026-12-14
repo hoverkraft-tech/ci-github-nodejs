@@ -6,16 +6,15 @@ on:
 permissions: {}
 
 jobs:
+  # The action package matrix runs CodeQL and dependency review once for the repository.
   sharded-host:
     name: Validate sharded Vitest with checkout
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
+    permissions: &ci-permissions
       actions: read
+      contents: read
+      packages: read
+      security-events: write
     with:
       working-directory: tests/continuous-integration
       build: ""
@@ -29,13 +28,7 @@ jobs:
     name: Validate sharded Vitest in the existing fixture image
     uses: $/.github/workflows/continuous-integration.yml
     needs: arrange-with-container
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: /usr/src/app/workflow-tests
       container: |
@@ -80,13 +73,7 @@ jobs:
   workspace-packages:
     name: Validate unpublished workspace dependencies
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: tests/workspace-packages
       build: ""
@@ -119,13 +106,7 @@ jobs:
   act-without-build:
     name: Act - Run contract tests without a build
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: tests/continuous-integration
       build: ""
@@ -137,13 +118,7 @@ jobs:
   act-with-checks-disabled:
     name: Act - Disable all application checks without starting a container
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       checks: false
       container: invalid.example.invalid/must-not-be-pulled:latest
@@ -166,13 +141,7 @@ jobs:
   act-package-without-build:
     name: Act - Validate a source package without a build
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: tests/source-package
       build: ""
@@ -196,8 +165,8 @@ jobs:
           test -n "$PACKAGE_ARTIFACT"
           test -z "$BUILD_ARTIFACT"
 
-  package-configuration:
-    name: Assert - Package configuration
+  configuration:
+    name: Assert - Package and CodeQL configuration
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -212,19 +181,30 @@ jobs:
             const assert = require('node:assert/strict');
             const fs = require('node:fs');
             const workflow = fs.readFileSync('.github/workflows/continuous-integration.yml', 'utf8');
-            const step = workflow.split('      - id: package-config\n')[1]?.split('\n      - ')[0];
-            assert.ok(step, 'Package configuration step must exist');
-            const script = step.split('          script: |\n')[1]?.replace(/^ {12}/gm, '');
-            assert.ok(script, 'Package configuration script must exist');
             const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-            const configure = new AsyncFunction('core', 'process', 'require', script);
-            async function parse(input, container = '') {
+            async function configure(id, env) {
+              const step = workflow.split(`      - id: ${id}\n`)[1]?.split('\n      - ')[0];
+              const script = step?.split('          script: |\n')[1]?.replace(/^ {12}/gm, '');
+              assert.ok(script, `Missing ${id} configuration script`);
+              const run = new AsyncFunction('core', 'process', 'require', script);
               const outputs = {};
-              await configure({
-                setOutput: (name, value) => { outputs[name] = typeof value === 'string' ? value : JSON.stringify(value); }
-              }, { env: { PACKAGE_INPUT: input, CONTAINER_INPUT: container } }, require);
+              await run({
+                setOutput: (name, value) => { outputs[name] = typeof value === 'string' ? value : JSON.stringify(value); },
+                setFailed: (message) => assert.fail(message)
+              }, { env }, require);
               return outputs;
             }
+
+            const parseCodeQL = (input) => configure('code-ql-options', { CODE_QL: input });
+            const defaults = { languages: 'typescript', 'config-file': '' };
+            assert.deepEqual(await parseCodeQL('typescript'), defaults);
+            assert.deepEqual(await parseCodeQL('{"languages":"typescript"}'), defaults);
+            await assert.rejects(() => parseCodeQL('{"languages":[]}'), /nonempty string/);
+            await assert.rejects(() => parseCodeQL('{"languages":"go","config-file":false}'), /must be a string/);
+
+            const parse = (input, container = '') => configure('package-config', {
+              PACKAGE_INPUT: input, CONTAINER_INPUT: container
+            });
             for (const input of ['', 'false', '  false  ']) {
               const outputs = await parse(input);
               assert.equal(outputs.enabled, 'false', input);
@@ -277,22 +257,13 @@ jobs:
   act-without-container:
     name: Act - Run the continuous integration workflow (without container)
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: tests/npm
       package: |
         {"tests": "tar -xOf \"$PACKAGE_TARBALL_PATH\" package/dist/test.txt > \"$RUNNER_TEMP/package-build.txt\"\ntest \"$(cat \"$RUNNER_TEMP/package-build.txt\")\" = 'build test'\ntest \"$PACKAGE_NAME\" = test-for-ci-with-npm\ntest -f \"$PACKAGE_INSTALL_PATH/dist/test.txt\"\n"}
-      code-ql: |
-        {
-          "languages": "javascript-typescript",
-          "config-file": "tests/npm/codeql-config.yml"
-        }
+      code-ql: ""
+      dependency-review: false
       build: |
         {
           "artifact": "dist"
@@ -394,21 +365,15 @@ jobs:
           dry-run: "true"
           provenance: "false"
 
-  act-without-container-and-github-reports:
-    # jscpd:ignore-start
-    name: Act - Run CI with test diagnostics and coverage disabled
+  act-without-coverage:
+    name: Act - Run tests without collecting coverage
     uses: $/.github/workflows/continuous-integration.yml
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       working-directory: tests/npm
       ignore-scripts: false
-      code-ql: typescript
+      code-ql: ""
+      dependency-review: false
       build: |
         {
           "artifact": "dist"
@@ -416,16 +381,15 @@ jobs:
       test: |-
         {"coverage":false}
       lint: ""
-    # jscpd:ignore-end
 
   assert-package-disabled:
     name: Assert - Package creation is opt-in
-    needs: act-without-container-and-github-reports
+    needs: act-without-coverage
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - env:
-          PACKAGE_ARTIFACT_ID: ${{ needs.act-without-container-and-github-reports.outputs.package-tarball-artifact-id }}
+          PACKAGE_ARTIFACT_ID: ${{ needs.act-without-coverage.outputs.package-tarball-artifact-id }}
         run: test -z "$PACKAGE_ARTIFACT_ID"
 
   arrange-with-container:
@@ -437,7 +401,7 @@ jobs:
       issues: read
       packages: write
       pull-requests: read
-    uses: hoverkraft-tech/ci-github-container/.github/workflows/docker-build-images.yml@dbedfb4cb17babf5aaf490ae9ff0a18da81cac08 # 4.3.0
+    uses: hoverkraft-tech/ci-github-container/.github/workflows/docker-build-images.yml@495b81d2aff235bb134d63e76850c40bb6e25808 # 5.0.0
     with:
       sign: false
       attest: false
@@ -457,14 +421,10 @@ jobs:
     name: Act - Run the continuous integration workflow (with container)
     uses: $/.github/workflows/continuous-integration.yml
     needs: arrange-with-container
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
+      code-ql: ""
+      dependency-review: false
       container: ${{ fromJSON(needs.arrange-with-container.outputs.built-images).ci-npm.images[0] }}
       working-directory: /usr/src/app/
       build: |
@@ -479,13 +439,7 @@ jobs:
     name: Act - Run container checks without a build
     uses: $/.github/workflows/continuous-integration.yml
     needs: arrange-with-container
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
       container: ${{ fromJSON(needs.arrange-with-container.outputs.built-images).ci-npm.images[0] }}
       working-directory: /usr/src/app/
@@ -516,15 +470,10 @@ jobs:
     name: Act - Run the continuous integration workflow (with container and advanced options)
     uses: $/.github/workflows/continuous-integration.yml
     needs: arrange-with-container
-    permissions:
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
-      actions: read
+    permissions: *ci-permissions
     with:
-      code-ql: '{"languages":"typescript"}'
+      code-ql: ""
+      dependency-review: false
       container: |
         {
           "image": "${{ fromJSON(needs.arrange-with-container.outputs.built-images).ci-npm.images[0] }}",

@@ -30,7 +30,7 @@ jobs:
       packages: write
       pull-requests: write
       id-token: write
-      issues: write
+      issues: read
       security-events: write
       statuses: write
       code-quality: write
