@@ -16,9 +16,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-      issues: write
       packages: read
-      pull-requests: write
       security-events: write
       statuses: write
 
@@ -63,17 +61,12 @@ jobs:
     permissions:
       actions: read
       contents: read
-      id-token: write
-      packages: read
-      pull-requests: write
-      security-events: write
 
   test-action-dependencies-cache:
     name: Test action "dependencies-cache"
     needs: lint
     uses: $/.github/workflows/__test-action-dependencies-cache.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-get-package-manager:
@@ -81,7 +74,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-get-package-manager.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-has-installed-dependencies:
@@ -89,7 +81,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-has-installed-dependencies.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-package-create:
@@ -97,7 +88,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-package-create.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-package-test:
@@ -105,7 +95,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-package-test.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-package-discover:
@@ -113,7 +102,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-package-discover.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-setup-node:
@@ -121,7 +109,6 @@ jobs:
     needs: lint
     uses: $/.github/workflows/__test-action-setup-node.yml
     permissions:
-      actions: read
       contents: read
 
   test-action-package-publish:
@@ -141,7 +128,7 @@ jobs:
       attestations: write
       contents: read
       packages: write
-      pull-requests: write
+      pull-requests: read
       id-token: write
       issues: read
       security-events: write
@@ -152,8 +139,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      packages: read
-      security-events: write
 
   test-action-lint:
     needs: lint
@@ -161,5 +146,3 @@ jobs:
     permissions:
       actions: read
       contents: read
-      packages: read
-      security-events: write
