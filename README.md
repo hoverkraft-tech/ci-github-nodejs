@@ -1,4 +1,8 @@
+<!-- header:start -->
+
 # Continuous Integration - GitHub - Node.js
+
+<!-- header:end -->
 
 [![Continuous Integration](https://github.com/hoverkraft-tech/ci-github-nodejs/actions/workflows/__main-ci.yml/badge.svg)](https://github.com/hoverkraft-tech/ci-github-nodejs/actions/workflows/__main-ci.yml)
 
