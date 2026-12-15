@@ -1,70 +1,4 @@
-const path = require("node:path");
-
-function versionFromTag(tag, directory, relativeDirectory) {
-  const slug = path
-    .basename(directory)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const prefixes = ["", "v", ...(relativeDirectory ? [`${slug}-`] : [])];
-  const version = prefixes
-    .map((prefix) => (tag.startsWith(prefix) ? tag.slice(prefix.length) : ""))
-    .find((candidate) =>
-      /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(candidate),
-    );
-  if (!version)
-    throw new Error(
-      "Expected a stable version tag, optionally prefixed with v or the project directory slug.",
-    );
-  return version;
-}
-
-function parsePackages(input, version) {
-  const packages = JSON.parse(input);
-  if (!Array.isArray(packages) || !packages.length || packages.length > 256)
-    throw new Error(
-      "Expected a nonempty package array with at most 256 entries.",
-    );
-  for (const item of packages) {
-    if (
-      !item ||
-      typeof item.name !== "string" ||
-      !/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/.test(item.name) ||
-      item.slug !== item.name.replace(/^@/, "").replace("/", "-") ||
-      typeof item.version !== "string" ||
-      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(item.version) ||
-      typeof item.directory !== "string" ||
-      !item.directory ||
-      path.isAbsolute(item.directory) ||
-      item.directory.split(/[\\/]/).includes("..")
-    )
-      throw new Error(
-        "Expected valid package names, slugs, stable versions and relative directories.",
-      );
-  }
-  if (new Set(packages.map((item) => item.slug)).size !== packages.length)
-    throw new Error("Package slugs must be unique.");
-  if (version && packages.some((item) => item.version !== version))
-    throw new Error("Package versions must match the prepared release tag.");
-  return packages;
-}
-
-async function findRelease(github, repo, tag) {
-  try {
-    const { data } = await github.rest.repos.getReleaseByTag({
-      ...repo,
-      tag,
-    });
-    return data;
-  } catch (error) {
-    if (error.status !== 404) throw error;
-    const releases = await github.paginate(github.rest.repos.listReleases, {
-      ...repo,
-      per_page: 100,
-    });
-    return releases.find((release) => release.tag_name === tag);
-  }
-}
+const { findRelease } = require("../_internal/find-release.cjs");
 
 function validateVersion(version, current) {
   const previous = current.split(".").map(BigInt);
@@ -190,8 +124,6 @@ async function pushRelease({ github, context, exec, directory, tags }) {
 }
 
 module.exports = {
-  versionFromTag,
-  parsePackages,
   findRelease,
   validateVersion,
   pushRelease,

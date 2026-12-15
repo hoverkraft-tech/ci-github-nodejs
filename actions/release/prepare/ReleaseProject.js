@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { versionFromTag, validateVersion } = require("./index.js");
+const { versionFromTag } = require("../_internal/version-from-tag.cjs");
+const { validateVersion } = require("./index.js");
 
 class ReleaseProject {
   constructor({

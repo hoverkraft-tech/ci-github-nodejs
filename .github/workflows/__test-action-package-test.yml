@@ -306,11 +306,12 @@ jobs:
             modified dependency,
           ]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Arrange - Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: fixture
-        name: Arrange unpublished packages and an unrelated broken package
+        name: Arrange - Prepare unpublished packages and an unrelated broken package
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SCENARIO: ${{ matrix.scenario }}
@@ -364,7 +365,7 @@ jobs:
             if [ "$SCENARIO" = "modified dependency" ]; then
               printf '\n' >> "$DEPENDENCY_TARBALL"
             fi
-      - name: Assert outcomes, cleanup and package integrity
+      - name: Assert - Outcomes, cleanup and package integrity
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SCENARIO: ${{ matrix.scenario }}
