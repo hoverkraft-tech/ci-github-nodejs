@@ -54,3 +54,14 @@ See the [lint action](../../actions/lint/README.md) and
 [test action](../../actions/test/README.md) for report generation, and the
 [continuous integration workflow](../../.github/workflows/continuous-integration.md#report-publication)
 for publication.
+
+## CI testing strategy
+
+Keep each action's implementation and tests together. Use a PascalCase file
+for each class and keep the entry point focused on inputs, outputs and errors.
+Group native Node.js cases with `describe` and `it`. Separate fixture setup,
+the operation and checks of its observable result. Use `t.after` for cleanup.
+
+Use `Arrange -`, `Act -` and `Assert -` step names in the dedicated action
+workflows. Verify observable outputs and expected failures. Run necessary
+`Cleanup -` steps even when assertions fail.

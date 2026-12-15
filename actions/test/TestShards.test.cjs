@@ -3,7 +3,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { test } = require("node:test");
+const { describe, it } = require("node:test");
 const { TestShards } = require("./TestShards.cjs");
 const { TestCommand } = require("./src/index.js");
 const packageDirectory = __dirname;
@@ -40,227 +40,249 @@ function fixture(t) {
   return { configuration, merger, record };
 }
 
-test("arguments preserve spaces and shell syntax without expansion", () => {
-  const args = TestShards.arguments('["--config","a b.js","$(not-a-command)"]');
-  assert.deepEqual(args, ["--config", "a b.js", "$(not-a-command)"]);
-  for (const input of ['"--coverage"', "[1]", '["\\u0000"]'])
-    assert.throws(() => TestShards.arguments(input), /arguments/);
-});
+describe("TestShards", () => {
+  it("arguments preserve spaces and shell syntax without expansion", () => {
+    // Act
+    const args = TestShards.arguments(
+      '["--config","a b.js","$(not-a-command)"]',
+    );
 
-test("fresh shard execution cannot publish a blob left by an earlier invocation", (t) => {
-  const { record } = fixture(t);
-  const shard = record(1);
-  shard.prepare([]);
-  assert.throws(() => shard.record(0), /ENOENT/);
-  assert.throws(() => shard.record(""), /exit code/);
-  assert.throws(() => shard.prepare(["--shard=2/2"]), /owns/);
-});
+    // Assert
+    assert.deepEqual(args, ["--config", "a b.js", "$(not-a-command)"]);
+    for (const input of ['"--coverage"', "[1]", '["\\u0000"]'])
+      assert.throws(() => TestShards.arguments(input), /arguments/);
+  });
 
-test("merge requires the complete set and retains failed shard status", (t) => {
-  const { merger, record } = fixture(t);
-  record(1);
-  assert.throws(() => merger.validate(), /Missing/);
-  record(2, '["failure"]', 1);
-  assert.equal(merger.validate(), true);
-  assert.equal(
-    fs.readFileSync(path.join(merger.blobs, "2.json"), "utf8"),
-    '["failure"]',
-  );
-  fs.mkdirSync(path.join(merger.incoming, "unexpected"));
-  assert.throws(() => merger.validate(), /unexpected/);
-});
+  it("fresh shard execution cannot publish a blob left by an earlier invocation", (t) => {
+    // Arrange
+    const { record } = fixture(t);
+    const shard = record(1);
+    shard.prepare([]);
 
-for (const [field, value] of Object.entries({
-  attempt: "1",
-  runId: "122",
-  sha: "other-source",
-  project: "/other-project",
-  group: "other-group",
-  index: 2,
-  total: 3,
-  exitCode: "0",
-})) {
-  test(`merge rejects mismatched ${field}`, (t) => {
+    // Act and assert
+    assert.throws(() => shard.record(0), /ENOENT/);
+    assert.throws(() => shard.record(""), /exit code/);
+    assert.throws(() => shard.prepare(["--shard=2/2"]), /owns/);
+  });
+
+  it("merge requires the complete set and retains failed shard status", (t) => {
+    // Arrange
+    const { merger, record } = fixture(t);
+    record(1);
+
+    // Act and assert
+    assert.throws(() => merger.validate(), /Missing/);
+    record(2, '["failure"]', 1);
+    assert.equal(merger.validate(), true);
+    assert.equal(
+      fs.readFileSync(path.join(merger.blobs, "2.json"), "utf8"),
+      '["failure"]',
+    );
+    fs.mkdirSync(path.join(merger.incoming, "unexpected"));
+    assert.throws(() => merger.validate(), /unexpected/);
+  });
+
+  for (const [field, value] of Object.entries({
+    attempt: "1",
+    runId: "122",
+    sha: "other-source",
+    project: "/other-project",
+    group: "other-group",
+    index: 2,
+    total: 3,
+    exitCode: "0",
+  })) {
+    it(`merge rejects mismatched ${field}`, (t) => {
+      // Arrange
+      const { merger, record } = fixture(t);
+      record(1);
+      record(2);
+      const manifestPath = path.join(
+        merger.incoming,
+        `${merger.group}-1`,
+        "manifest.json",
+      );
+      const manifest = JSON.parse(fs.readFileSync(manifestPath));
+      manifest[field] = value;
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+
+      // Act and assert
+      assert.throws(() => merger.validate(), /mismatch|exit code/);
+      assert.equal(fs.existsSync(merger.blobs), false);
+    });
+  }
+
+  it("merge rejects changed blobs and symbolic links", (t) => {
+    // Arrange
     const { merger, record } = fixture(t);
     record(1);
     record(2);
-    const manifestPath = path.join(
-      merger.incoming,
-      `${merger.group}-1`,
-      "manifest.json",
+    const blob = path.join(merger.incoming, `${merger.group}-1`, "blob.json");
+    fs.writeFileSync(blob, '["changed"]');
+
+    // Act and assert
+    assert.throws(() => merger.validate(), /checksum/);
+    fs.unlinkSync(blob);
+    fs.symlinkSync(
+      path.join(merger.incoming, `${merger.group}-2`, "blob.json"),
+      blob,
     );
-    const manifest = JSON.parse(fs.readFileSync(manifestPath));
-    manifest[field] = value;
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-    assert.throws(() => merger.validate(), /mismatch|exit code/);
-    assert.equal(fs.existsSync(merger.blobs), false);
+    assert.throws(() => merger.validate(), /regular file/);
   });
-}
 
-test("merge rejects changed blobs and symbolic links", (t) => {
-  const { merger, record } = fixture(t);
-  record(1);
-  record(2);
-  const blob = path.join(merger.incoming, `${merger.group}-1`, "blob.json");
-  fs.writeFileSync(blob, '["changed"]');
-  assert.throws(() => merger.validate(), /checksum/);
-  fs.unlinkSync(blob);
-  fs.symlinkSync(
-    path.join(merger.incoming, `${merger.group}-2`, "blob.json"),
-    blob,
-  );
-  assert.throws(() => merger.validate(), /regular file/);
-});
-
-test("real Vitest merging preserves inventory, coverage, thresholds and failed tests", (t) => {
-  const { configuration, merger } = fixture(t);
-  const project = configuration.workingDirectory;
-  fs.mkdirSync(project);
-  fs.cpSync(
-    path.join(packageDirectory, "tests/fixtures"),
-    path.join(project, "fixtures"),
-    { recursive: true },
-  );
-  fs.writeFileSync(
-    path.join(project, "package.json"),
-    '{"type":"module","private":true}',
-  );
-  fs.symlinkSync(
-    path.join(packageDirectory, "node_modules"),
-    path.join(project, "node_modules"),
-    "dir",
-  );
-  const cli = path.join(packageDirectory, "node_modules/vitest/vitest.mjs");
-  const run = (args, env = {}) => {
-    const merge = args.some((arg) => arg.startsWith("--merge-reports="));
-    const invocation = TestCommand.create({
-      engine: "vitest",
-      directory: path.join(project, "coverage/sharding"),
-      coverage: true,
-      shard: Boolean(env.CI_TEST_SHARD),
-      merge,
-      args: ["--config", "fixtures/vitest.config.mjs", ...args],
-    });
-    const envVars = {
-      ...process.env,
-      CI: "true",
-      CI_TEST_SHARD: "",
-      CI_TEST_MERGE: String(merge),
-      CI_REPORTS_DIR: "",
-      CI_TEST_COVERAGE: "true",
-      ...env,
-    };
-    delete envVars.NODE_TEST_CONTEXT;
-    delete envVars.NODE_V8_COVERAGE;
-    return spawnSync(process.execPath, [cli, ...invocation.args.slice(1)], {
-      cwd: project,
-      env: envVars,
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-  };
-  const assertSuccess = (result) =>
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  const report = () =>
-    JSON.parse(
-      fs.readFileSync(
-        path.join(project, "coverage/sharding/results.json"),
-        "utf8",
-      ),
+  it("real Vitest merging preserves inventory, coverage, thresholds and failed tests", (t) => {
+    // Arrange
+    const { configuration, merger } = fixture(t);
+    const project = configuration.workingDirectory;
+    fs.mkdirSync(project);
+    fs.cpSync(
+      path.join(packageDirectory, "tests/fixtures"),
+      path.join(project, "fixtures"),
+      { recursive: true },
     );
-  const coverage = () => {
-    const combined = report().coverageMap;
-    const count = (hits) => ({
-      total: hits.length,
-      covered: hits.filter((hit) => hit > 0).length,
-    });
-    if (combined) {
-      const lines = new Map();
-      for (const [source, file] of Object.entries(combined))
-        for (const [id, location] of Object.entries(file.statementMap)) {
-          const key = `${source}:${location.start.line}`;
-          lines.set(key, lines.get(key) || file.s[id] > 0);
-        }
+    fs.writeFileSync(
+      path.join(project, "package.json"),
+      '{"type":"module","private":true}',
+    );
+    fs.symlinkSync(
+      path.join(packageDirectory, "node_modules"),
+      path.join(project, "node_modules"),
+      "dir",
+    );
+    const cli = path.join(packageDirectory, "node_modules/vitest/vitest.mjs");
+    const run = (args, env = {}) => {
+      const merge = args.some((arg) => arg.startsWith("--merge-reports="));
+      const invocation = TestCommand.create({
+        engine: "vitest",
+        directory: path.join(project, "coverage/sharding"),
+        coverage: true,
+        shard: Boolean(env.CI_TEST_SHARD),
+        merge,
+        args: ["--config", "fixtures/vitest.config.mjs", ...args],
+      });
+      const envVars = {
+        ...process.env,
+        CI: "true",
+        CI_TEST_SHARD: "",
+        CI_TEST_MERGE: String(merge),
+        CI_REPORTS_DIR: "",
+        CI_TEST_COVERAGE: "true",
+        ...env,
+      };
+      delete envVars.NODE_TEST_CONTEXT;
+      delete envVars.NODE_V8_COVERAGE;
+      return spawnSync(process.execPath, [cli, ...invocation.args.slice(1)], {
+        cwd: project,
+        env: envVars,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+    };
+    const assertSuccess = (result) =>
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const report = () =>
+      JSON.parse(
+        fs.readFileSync(
+          path.join(project, "coverage/sharding/results.json"),
+          "utf8",
+        ),
+      );
+    const coverage = () => {
+      const combined = report().coverageMap;
+      const count = (hits) => ({
+        total: hits.length,
+        covered: hits.filter((hit) => hit > 0).length,
+      });
+      if (combined) {
+        const lines = new Map();
+        for (const [source, file] of Object.entries(combined))
+          for (const [id, location] of Object.entries(file.statementMap)) {
+            const key = `${source}:${location.start.line}`;
+            lines.set(key, lines.get(key) || file.s[id] > 0);
+          }
+        return {
+          lines: [...lines].sort(),
+          functions: count(
+            Object.values(combined).flatMap((file) => Object.values(file.f)),
+          ),
+          branches: count(
+            Object.values(combined).flatMap((file) =>
+              Object.values(file.b).flat(),
+            ),
+          ),
+        };
+      }
+      const lcov = fs.readFileSync(
+        path.join(project, "coverage/sharding/coverage/lcov.info"),
+        "utf8",
+      );
+      const lines = [...lcov.matchAll(/^DA:(\d+),(\d+)$/gm)];
+      const source = lcov.match(/^SF:(.+)$/m)[1];
       return {
-        lines: [...lines].sort(),
+        lines: lines
+          .map((line) => [
+            `${path.resolve(project, source)}:${line[1]}`,
+            Number(line[2]) > 0,
+          ])
+          .sort(),
         functions: count(
-          Object.values(combined).flatMap((file) => Object.values(file.f)),
+          [...lcov.matchAll(/^FNDA:(\d+),/gm)].map((match) => Number(match[1])),
         ),
         branches: count(
-          Object.values(combined).flatMap((file) =>
-            Object.values(file.b).flat(),
+          [...lcov.matchAll(/^BRDA:[^,]+,[^,]+,[^,]+,([^\r\n]+)/gm)].map(
+            (match) => Number(match[1]) || 0,
           ),
         ),
       };
-    }
-    const lcov = fs.readFileSync(
-      path.join(project, "coverage/sharding/coverage/lcov.info"),
-      "utf8",
-    );
-    const lines = [...lcov.matchAll(/^DA:(\d+),(\d+)$/gm)];
-    const source = lcov.match(/^SF:(.+)$/m)[1];
-    return {
-      lines: lines
-        .map((line) => [
-          `${path.resolve(project, source)}:${line[1]}`,
-          Number(line[2]) > 0,
-        ])
-        .sort(),
-      functions: count(
-        [...lcov.matchAll(/^FNDA:(\d+),/gm)].map((match) => Number(match[1])),
-      ),
-      branches: count(
-        [...lcov.matchAll(/^BRDA:[^,]+,[^,]+,[^,]+,([^\r\n]+)/gm)].map(
-          (match) => Number(match[1]) || 0,
-        ),
-      ),
     };
-  };
-  assertSuccess(run([]));
-  const baselineCoverage = coverage();
-  assert.equal(report().numTotalTests, 2);
-  const shards = [1, 2].map((index) => {
-    const shard = new TestShards({ ...configuration, shard: `${index}/2` });
-    assertSuccess(run(shard.prepare([]), { CI_TEST_SHARD: `${index}/2` }));
-    shard.record(0);
+
+    // Act and assert
+    assertSuccess(run([]));
+    const baselineCoverage = coverage();
+    assert.equal(report().numTotalTests, 2);
+    const shards = [1, 2].map((index) => {
+      const shard = new TestShards({ ...configuration, shard: `${index}/2` });
+      assertSuccess(run(shard.prepare([]), { CI_TEST_SHARD: `${index}/2` }));
+      shard.record(0);
+      fs.cpSync(
+        shard.payload,
+        path.join(merger.incoming, `${shard.group}-${index}`),
+        { recursive: true },
+      );
+      return shard;
+    });
+    assert.equal(merger.validate(), false);
+    assertSuccess(run([`--merge-reports=${merger.blobs}`]));
+    assert.equal(report().numTotalTests, 2);
+    assert.deepEqual(coverage(), baselineCoverage);
+    const threshold = run([`--merge-reports=${merger.blobs}`], {
+      TEST_COVERAGE_THRESHOLD: "101",
+    });
+    assert.notEqual(threshold.status, 0);
+    assert.match(threshold.stderr, /threshold/i);
+
+    const failed = shards.find((shard) =>
+      fs
+        .readFileSync(path.join(shard.payload, "blob.json"), "utf8")
+        .includes("enabled answer"),
+    );
+    assert.ok(failed);
+    const outcome = run(failed.prepare([]), {
+      CI_TEST_SHARD: `${failed.index}/2`,
+      EXPECT_TEST_FAILURE: "true",
+    });
+    assert.notEqual(outcome.status, 0);
+    failed.record(outcome.status);
     fs.cpSync(
-      shard.payload,
-      path.join(merger.incoming, `${shard.group}-${index}`),
+      failed.payload,
+      path.join(merger.incoming, `${failed.group}-${failed.index}`),
       { recursive: true },
     );
-    return shard;
+    assert.equal(merger.validate(), true);
+    const merged = run([`--merge-reports=${merger.blobs}`]);
+    assert.notEqual(merged.status, 0);
+    assert.equal(report().numFailedTests, 1);
+    assert.equal(report().numTotalTests, 2);
+    assert.deepEqual(coverage(), baselineCoverage);
   });
-  assert.equal(merger.validate(), false);
-  assertSuccess(run([`--merge-reports=${merger.blobs}`]));
-  assert.equal(report().numTotalTests, 2);
-  assert.deepEqual(coverage(), baselineCoverage);
-  const threshold = run([`--merge-reports=${merger.blobs}`], {
-    TEST_COVERAGE_THRESHOLD: "101",
-  });
-  assert.notEqual(threshold.status, 0);
-  assert.match(threshold.stderr, /threshold/i);
-
-  const failed = shards.find((shard) =>
-    fs
-      .readFileSync(path.join(shard.payload, "blob.json"), "utf8")
-      .includes("enabled answer"),
-  );
-  assert.ok(failed);
-  const outcome = run(failed.prepare([]), {
-    CI_TEST_SHARD: `${failed.index}/2`,
-    EXPECT_TEST_FAILURE: "true",
-  });
-  assert.notEqual(outcome.status, 0);
-  failed.record(outcome.status);
-  fs.cpSync(
-    failed.payload,
-    path.join(merger.incoming, `${failed.group}-${failed.index}`),
-    { recursive: true },
-  );
-  assert.equal(merger.validate(), true);
-  const merged = run([`--merge-reports=${merger.blobs}`]);
-  assert.notEqual(merged.status, 0);
-  assert.equal(report().numFailedTests, 1);
-  assert.equal(report().numTotalTests, 2);
-  assert.deepEqual(coverage(), baselineCoverage);
 });

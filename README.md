@@ -6,34 +6,29 @@
 [![License](https://img.shields.io/badge/License-MIT-blue)](#license)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-Opinionated GitHub Actions and reusable workflows for Node.js continuous integration pipelines.
-
----
-
 ## Overview
 
-This repository centralizes the Hoverkraft toolkit for building, testing, and shipping Node.js projects on GitHub. It bundles:
-
-- Composite actions that detect project tooling, manage dependencies, and bootstrap runtimes.
-- Reusable workflows that apply those actions to deliver consistent CI pipelines across repositories.
+Run the [continuous integration workflow](.github/workflows/continuous-integration.md)
+to install dependencies, lint, test and build a Node.js project. Use the
+[release workflow](.github/workflows/release.md) to publish packages.
 
 ## Prerequisites
 
-Use these actions and workflows on GitHub.com with GitHub-hosted runners or self-hosted runners version 2.336.0 or newer. Internal action composition uses GitHub's native `$/` references, which are unavailable on GitHub Enterprise Server.
+Use GitHub.com and a runner that supports same-repository `$/` references.
+Pin external actions and workflows to a reviewed commit SHA.
+
+Self-hosted runners require version 2.336.0 or newer.
+Commit the lockfile for your package manager and define the project scripts in `package.json`.
 
 ## Actions
 
-### CI Actions
+### Continuous integration
 
-_Actions for continuous integration steps: build, lint, and test._
+- [Build](actions/build/README.md)
+- [Lint](actions/lint/README.md)
+- [Test](actions/test/README.md)
 
-#### - [Build](actions/build/README.md)
-
-#### - [Lint](actions/lint/README.md)
-
-#### - [Test](actions/test/README.md)
-
-### Package Actions
+### Packages
 
 - [Discover public packages](actions/package/discover/README.md)
 - [Create a package tarball](actions/package/create/README.md)
@@ -41,7 +36,7 @@ _Actions for continuous integration steps: build, lint, and test._
 - [Publish a package tarball](actions/package/publish/README.md)
 - [Restore a published package](actions/package/restore/README.md)
 
-### Release Actions
+### Releases
 
 - [Prepare a package release](actions/release/prepare/README.md)
 - [Verify a prepared release](actions/release/verify/README.md)
@@ -50,91 +45,27 @@ _Actions for continuous integration steps: build, lint, and test._
 
 ### Dependencies
 
-_Actions dedicated to caching and validating Node.js dependencies._
-
-#### - [Dependencies cache](actions/dependencies-cache/README.md)
-
-#### - [Has installed dependencies](actions/has-installed-dependencies/README.md)
+- [Dependencies cache](actions/dependencies-cache/README.md)
+- [Has installed dependencies](actions/has-installed-dependencies/README.md)
 
 ### Environment setup
 
-_Actions focused on discovering and preparing the Node.js environment._
+- [Get package manager](actions/get-package-manager/README.md)
+- [Set up Node.js](actions/setup-node/README.md)
 
-#### - [Get package manager](actions/get-package-manager/README.md)
+## Reusable workflows
 
-#### - [Setup node](actions/setup-node/README.md)
+- [Continuous integration](.github/workflows/continuous-integration.md) - Configure the runtime matrix and project commands.
+- [Prepare package release](.github/workflows/prepare-package-release.md) - Prepare packages for release checks.
+- [Release packages](.github/workflows/release.md) - Configure manual and scheduled releases and recover interrupted publications.
 
-## Reusable Workflows and Guides
-
-### Continuous Integration
-
-- [Continuous Integration](.github/workflows/continuous-integration.md): documentation for the reusable Node.js CI workflow.
-
-### Release
-
-- [Release packages](.github/workflows/release.md): setup, manual and scheduled releases, recovery and workflow reference.
+See the [documentation index](docs/README.md) for additional guides.
 
 ## Contributing
 
-Contributions are welcome! Please review the [contributing guidelines](CONTRIBUTING.md) before opening a PR.
-
-### Action Structure Pattern
-
-All actions follow a consistent layout:
-
-```text
-actions/{category}/{action-name}/
-├── action.yml          # Action definition with inputs/outputs
-├── README.md           # Usage documentation and examples
-└── index.js / scripts  # Optional Node.js helpers (when required)
-```
-
-### Development Standards
-
-#### Action Definition Standards
-
-1. **Consistent branding**: Use `author: hoverkraft` with `color: blue` and a meaningful `icon`.
-2. **Pinned dependencies**: Reference third-party actions via exact SHAs to guarantee reproducibility.
-3. **Input validation**: Validate critical inputs early within composite steps or supporting scripts.
-4. **Idempotent steps**: Ensure actions can run multiple times without leaving residual state in the workspace.
-5. **Multi-platform support**: Test actions in both `ubuntu-latest` and `windows-latest` runners when applicable.
-6. **Cross-platform compatibility**: Uses `actions/github-script` steps for cross-platform compatibility. Avoid `run` steps.
-7. **Logging**: Use structured logs with clear prefixes (`[build-image]`, `[helm-test-chart]`, …) to simplify debugging.
-8. **Security**: Avoid shell interpolation with untrusted inputs; prefer parameterized commands or `set -euo pipefail` wrappers.
-
-#### File Conventions
-
-- **Tests**: Located in `tests/` with fixtures for container builds and chart-testing scenarios.
-- **Workflows**: Reusable definitions live in `.github/workflows/`; internal/private workflows are prefixed with `__`.
-
-#### JavaScript Development Patterns
-
-- Encapsulate reusable logic in modules under the action directory (for example, `actions/my-action/index.js`).
-- Prefer async/await with explicit error handling when interacting with the GitHub API or filesystem.
-- Centralize environment variable parsing and validation to keep composite YAML lean.
-
-### Development Workflow
-
-#### Linting & Testing
-
-```bash
-make lint                 # Run the dockerized Super Linter
-make lint-fix             # Attempt auto-fixes for lint findings
-```
-
-## Author
-
-🏢 **Hoverkraft <contact@hoverkraft.cloud>**
-
-- Site: [https://hoverkraft.cloud](https://hoverkraft.cloud)
-- GitHub: [@hoverkraft-tech](https://github.com/hoverkraft-tech)
+See the [contributing guidelines](CONTRIBUTING.md) and
+[development guide](docs/development/reporting-actions.md).
 
 ## License
 
-This project is licensed under the MIT License.
-
-SPDX-License-Identifier: MIT
-
-Copyright © 2023 [Hoverkraft](https://hoverkraft.cloud).
-
-For more details, see the [license](http://choosealicense.com/licenses/mit/).
+[MIT](LICENSE). Copyright [Hoverkraft](https://hoverkraft.cloud).

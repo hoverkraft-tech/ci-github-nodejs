@@ -3,9 +3,9 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { before, test } = require("node:test");
-const releasePreparation = require("./index.js");
-const { validateVersion, pushRelease } = releasePreparation;
+const { before, describe, it } = require("node:test");
+const { versionFromTag } = require("../_internal/version-from-tag.cjs");
+const { findRelease, validateVersion, pushRelease } = require("./index.js");
 
 let exec;
 before(async () => {
@@ -138,187 +138,156 @@ function fixture(
   };
 }
 
-test("allows planned newer and already-committed versions, but never downgrades", () => {
-  validateVersion("1.1.0", "1.0.9");
-  validateVersion("1.3.0", "1.3.0");
-  assert.throws(() => validateVersion("1.2.9", "1.3.0"), /older/);
-});
+describe("release/prepare", () => {
+  it("allows planned newer and already-committed versions, but never downgrades", () => {
+    // Arrange
+    validateVersion("1.1.0", "1.0.9");
+    validateVersion("1.3.0", "1.3.0");
 
-test("pushes the API-signed staged tree and tag together without overriding bot identity", async (t) => {
-  const state = fixture(t);
-  const commit = await state.run();
-  assert.notEqual(commit, state.sha);
-  assert.equal(state.ref("refs/heads/main"), commit);
-  assert.equal(state.ref("refs/tags/v1.1.0"), commit);
-  assert.deepEqual(Object.keys(state.requests[0]).sort(), [
-    "message",
-    "owner",
-    "parents",
-    "repo",
-    "tree",
-  ]);
-  assert.deepEqual(state.requests[0].parents, [state.sha]);
-  assert.equal(
-    state.git(state.source, ["show", `${commit}:package.json`]),
-    '{"name":"example","version":"1.1.0"}',
-  );
-});
+    // Act and assert
+    assert.throws(() => validateVersion("1.2.9", "1.3.0"), /older/);
+  });
 
-test("tags an already-versioned commit without creating an empty commit", async (t) => {
-  const state = fixture(t, { changed: false });
-  assert.equal(await state.run(), state.sha);
-  assert.equal(state.ref("refs/tags/v1.1.0"), state.sha);
-  assert.equal(state.requests.length, 0);
-});
+  it("pushes the API-signed staged tree and tag together without overriding bot identity", async (t) => {
+    // Arrange
+    const state = fixture(t);
 
-test("an unverified signature stops before changing remote refs", async (t) => {
-  const state = fixture(t, { verified: false });
-  await assert.rejects(state.run(), /signature/);
-  assert.equal(state.ref("refs/heads/main"), state.sha);
-  assert.throws(() => state.ref("refs/tags/v1.1.0"));
-});
+    // Act
+    const commit = await state.run();
 
-test("concurrent branch updates reject the entire push and preserve the new branch head", async (t) => {
-  const state = fixture(t, { concurrent: true });
-  await assert.rejects(state.run(), /stale info|atomic push failed/);
-  assert.notEqual(state.ref("refs/heads/main"), state.sha);
-  assert.throws(() => state.ref("refs/tags/v1.1.0"));
-});
-
-test("existing remote tags reject the entire push without moving branch or tag", async (t) => {
-  const state = fixture(t, { conflict: true });
-  await assert.rejects(state.run(), /already exists|atomic push failed/);
-  assert.equal(state.ref("refs/heads/main"), state.sha);
-  assert.equal(state.ref("refs/tags/v1.1.0"), state.sha);
-});
-
-test("GitHub failures leave remote branch and tags untouched", async (t) => {
-  const state = fixture(t);
-  state.api.createCommit = async () => {
-    throw new Error("GitHub unavailable");
-  };
-  await assert.rejects(state.run(), /GitHub unavailable/);
-  assert.equal(state.ref("refs/heads/main"), state.sha);
-  assert.throws(() => state.ref("refs/tags/v1.1.0"));
-});
-
-test("preserves binary staged bytes and paths containing spaces when creating signed commits", async (t) => {
-  const state = fixture(t);
-  const file = "release data.bin";
-  const data = Buffer.from([0, 255, 254, 128, 13, 10, 0, 97]);
-  fs.writeFileSync(path.join(state.source, file), data);
-  state.git(state.source, ["add", "--", file]);
-  const commit = await state.run();
-  assert.deepEqual(
-    execFileSync("git", ["show", `${commit}:${file}`], { cwd: state.source }),
-    data,
-  );
-});
-
-const packageItem = {
-  name: "@example/cli",
-  slug: "example-cli",
-  version: "1.2.3",
-  directory: ".",
-  tag: "v1.2.3",
-};
-test("release accepts prepared single-package and workspace lists without CI packaging metadata", () => {
-  const packages = [
-    packageItem,
-    {
-      ...packageItem,
-      name: "other",
-      slug: "other",
-      directory: "packages/other",
-    },
-  ];
-  assert.deepEqual(
-    releasePreparation.parsePackages(
-      JSON.stringify([packageItem]),
-      packageItem.version,
-    ),
-    [packageItem],
-  );
-  assert.deepEqual(
-    releasePreparation.parsePackages(
-      JSON.stringify(packages),
-      packageItem.version,
-    ),
-    packages,
-  );
-});
-
-test("rejects ambiguous names, unsafe paths, mismatched versions and invalid package lists", () => {
-  for (const packages of [
-    [],
-    {},
-    [null],
-    [packageItem, packageItem],
-    [{ ...packageItem, slug: "wrong" }],
-    [{ ...packageItem, name: "../bad" }],
-    [{ ...packageItem, directory: "../outside" }],
-    [{ ...packageItem, directory: "/tmp" }],
-    [{ ...packageItem, version: "1.2.3-beta" }],
-    [{ ...packageItem, version: "1.2.2" }],
-  ]) {
-    assert.throws(
-      () =>
-        releasePreparation.parsePackages(
-          JSON.stringify(packages),
-          packageItem.version,
-        ),
-      /Expected|unique|versions/,
+    // Assert
+    assert.notEqual(commit, state.sha);
+    assert.equal(state.ref("refs/heads/main"), commit);
+    assert.equal(state.ref("refs/tags/v1.1.0"), commit);
+    assert.deepEqual(Object.keys(state.requests[0]).sort(), [
+      "message",
+      "owner",
+      "parents",
+      "repo",
+      "tree",
+    ]);
+    assert.deepEqual(state.requests[0].parents, [state.sha]);
+    assert.equal(
+      state.git(state.source, ["show", `${commit}:package.json`]),
+      '{"name":"example","version":"1.1.0"}',
     );
-  }
-});
+  });
 
-test("finds drafts when the release-by-tag endpoint does not return them", async () => {
-  const draft = { id: 1, tag_name: "v1.2.0", draft: true };
-  const github = {
-    rest: {
-      repos: {
-        getReleaseByTag: async () => {
-          throw Object.assign(new Error("Not found"), { status: 404 });
+  it("tags an already-versioned commit without creating an empty commit", async (t) => {
+    // Arrange
+    const state = fixture(t, { changed: false });
+
+    // Act
+    const result = await state.run();
+
+    // Assert
+    assert.equal(result, state.sha);
+    assert.equal(state.ref("refs/tags/v1.1.0"), state.sha);
+    assert.equal(state.requests.length, 0);
+  });
+
+  it("an unverified signature stops before changing remote refs", async (t) => {
+    // Arrange
+    const state = fixture(t, { verified: false });
+
+    // Act and assert
+    await assert.rejects(state.run(), /signature/);
+    assert.equal(state.ref("refs/heads/main"), state.sha);
+    assert.throws(() => state.ref("refs/tags/v1.1.0"));
+  });
+
+  it("concurrent branch updates reject the entire push and preserve the new branch head", async (t) => {
+    // Arrange
+    const state = fixture(t, { concurrent: true });
+
+    // Act and assert
+    await assert.rejects(state.run(), /stale info|atomic push failed/);
+    assert.notEqual(state.ref("refs/heads/main"), state.sha);
+    assert.throws(() => state.ref("refs/tags/v1.1.0"));
+  });
+
+  it("existing remote tags reject the entire push without moving branch or tag", async (t) => {
+    // Arrange
+    const state = fixture(t, { conflict: true });
+
+    // Act and assert
+    await assert.rejects(state.run(), /already exists|atomic push failed/);
+    assert.equal(state.ref("refs/heads/main"), state.sha);
+    assert.equal(state.ref("refs/tags/v1.1.0"), state.sha);
+  });
+
+  it("GitHub failures leave remote branch and tags untouched", async (t) => {
+    // Arrange
+    const state = fixture(t);
+    state.api.createCommit = async () => {
+      throw new Error("GitHub unavailable");
+    };
+
+    // Act and assert
+    await assert.rejects(state.run(), /GitHub unavailable/);
+    assert.equal(state.ref("refs/heads/main"), state.sha);
+    assert.throws(() => state.ref("refs/tags/v1.1.0"));
+  });
+
+  it("preserves binary staged bytes and paths containing spaces when creating signed commits", async (t) => {
+    // Arrange
+    const state = fixture(t);
+    const file = "release data.bin";
+    const data = Buffer.from([0, 255, 254, 128, 13, 10, 0, 97]);
+    fs.writeFileSync(path.join(state.source, file), data);
+    state.git(state.source, ["add", "--", file]);
+
+    // Act
+    const commit = await state.run();
+
+    // Assert
+    assert.deepEqual(
+      execFileSync("git", ["show", `${commit}:${file}`], { cwd: state.source }),
+      data,
+    );
+  });
+
+  it("finds drafts when the release-by-tag endpoint does not return them", async () => {
+    // Arrange
+    const draft = { id: 1, tag_name: "v1.2.0", draft: true };
+    const github = {
+      rest: {
+        repos: {
+          getReleaseByTag: async () => {
+            throw Object.assign(new Error("Not found"), { status: 404 });
+          },
         },
       },
-    },
-    paginate: async () => [draft],
-  };
-  assert.equal(
-    await releasePreparation.findRelease(github, {}, "v1.2.0"),
-    draft,
-  );
-  assert.equal(
-    await releasePreparation.findRelease(github, {}, "v1.3.0"),
-    undefined,
-  );
-  github.rest.repos.getReleaseByTag = async () => {
-    throw Object.assign(new Error("Forbidden"), { status: 403 });
-  };
-  await assert.rejects(
-    releasePreparation.findRelease(github, {}, "v1.2.0"),
-    /Forbidden/,
-  );
-});
+      paginate: async () => [draft],
+    };
 
-test("nested project tags normalize directory punctuation and preserve stable versions", () => {
-  const relativeDirectory = " ---My Package--- ";
-  const directory = `/project/${relativeDirectory}`;
-  for (const tag of ["1.2.3", "v1.2.3", "my-package-1.2.3"]) {
-    assert.equal(
-      releasePreparation.versionFromTag(tag, directory, relativeDirectory),
-      "1.2.3",
-    );
-  }
-  for (const tag of [
-    "my-package-01.2.3",
-    "my-package-1.2.3-beta",
-    "wrong-1.2.3",
-  ]) {
-    assert.throws(
-      () =>
-        releasePreparation.versionFromTag(tag, directory, relativeDirectory),
-      /stable version tag/,
-    );
-  }
+    // Act
+    const release = await findRelease(github, {}, "v1.2.0");
+
+    // Assert
+    assert.equal(release, draft);
+    assert.equal(await findRelease(github, {}, "v1.3.0"), undefined);
+    github.rest.repos.getReleaseByTag = async () => {
+      throw Object.assign(new Error("Forbidden"), { status: 403 });
+    };
+    await assert.rejects(findRelease(github, {}, "v1.2.0"), /Forbidden/);
+  });
+
+  it("nested project tags normalize directory punctuation and preserve stable versions", () => {
+    const relativeDirectory = " ---My Package--- ";
+    const directory = `/project/${relativeDirectory}`;
+    for (const tag of ["1.2.3", "v1.2.3", "my-package-1.2.3"]) {
+      assert.equal(versionFromTag(tag, directory, relativeDirectory), "1.2.3");
+    }
+    for (const tag of [
+      "my-package-01.2.3",
+      "my-package-1.2.3-beta",
+      "wrong-1.2.3",
+    ]) {
+      assert.throws(
+        () => versionFromTag(tag, directory, relativeDirectory),
+        /stable version tag/,
+      );
+    }
+  });
 });

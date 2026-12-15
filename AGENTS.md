@@ -15,7 +15,7 @@ This project is a collection of **opinionated GitHub Actions** and **reusable wo
 - **[Overview](README.md#overview)** – Project purpose and scope
 - **[Actions](README.md#actions)** – Catalog of available actions by category
 - **[Reusable Workflows](README.md#reusable-workflows)** – Orchestration workflows for Node.js CI
-- **[Development Workflow](README.md#development-workflow)** – Commands and conventions for local development
+- **[Development Workflow](docs/development/reporting-actions.md)** – Commands and conventions for local development
 - **[Contributing](README.md#contributing)** – Guidelines for contributing to the project
 
 ## Agent-Specific Development Patterns

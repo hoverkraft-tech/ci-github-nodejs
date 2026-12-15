@@ -9,6 +9,7 @@ const { LintCommand } = require("./index.js");
 
 describe("LintCommand", () => {
   it("preserves mixed project scripts and forwards package-manager arguments", (t) => {
+    // Arrange
     const project = fs.mkdtempSync(path.join(os.tmpdir(), "lint-command-"));
     t.after(() => fs.rmSync(project, { recursive: true, force: true }));
     fs.writeFileSync(
@@ -18,17 +19,21 @@ describe("LintCommand", () => {
         devDependencies: { "@biomejs/biome": "*", eslint: "*" },
       }),
     );
+    // Act
     const [invocation] = LintCommand.create({
       project,
       directory: project,
       runScriptCommand: "npm run",
       args: ["--strict"],
     });
+
+    // Assert
     assert.equal(invocation.command, "npm run");
     assert.deepEqual(invocation.args, ["lint:ci", "--", "--strict"]);
   });
 
   it("combines native presets and a custom script with independent report contracts", () => {
+    // Act
     const invocations = LintCommand.create({
       engines: ["biome", "astro"],
       command: "humanize:check",
@@ -37,6 +42,8 @@ describe("LintCommand", () => {
       execCommand: "pnpm exec",
       runScriptCommand: "pnpm run",
     });
+
+    // Assert
     assert.deepEqual(
       invocations.map(({ id, directory }) => [id, directory]),
       [
@@ -70,6 +77,7 @@ describe("LintCommand", () => {
   });
 
   it("rejects ambiguous execution without bypassing project scripts or hooks", () => {
+    // Arrange
     for (const engines of [
       ["unknown"],
       ["auto", "biome"],
@@ -81,6 +89,8 @@ describe("LintCommand", () => {
         /distinct lint presets/,
       );
     }
+
+    // Assert
     assert.throws(
       () => LintCommand.create({ engines: [] }),
       /At least one lint check/,
@@ -184,6 +194,7 @@ describe("native lint presets", () => {
       });
       const directory = path.join(project, "reports with spaces");
       fs.mkdirSync(directory);
+      // Act
       const [invocation] = LintCommand.create({
         project,
         directory,
@@ -205,6 +216,7 @@ describe("native lint presets", () => {
     });
   }
   it("astro retains a native diagnostic for normalization and fails on invalid types", (t) => {
+    // Arrange
     const project = fixture(t, {
       "package.json": JSON.stringify({
         private: true,
@@ -214,12 +226,17 @@ describe("native lint presets", () => {
       "tsconfig.json": JSON.stringify({ extends: "astro/tsconfigs/strict" }),
       "source.astro": "---\nconst value: string = 42;\n---\n<p>{value}</p>\n",
     });
+    // Act
     const [invocation] = LintCommand.create({
       project,
       directory: path.join(project, "reports"),
       execCommand,
     });
+
+    // Act
     const result = execute(invocation, project);
+
+    // Assert
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(
       stripVTControlCharacters(result.stdout),
