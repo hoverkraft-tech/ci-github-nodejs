@@ -31,7 +31,7 @@ Select public packages from workspace configuration or an explicit directory lis
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/package/discover@3dd979fbf23d337919b7ff1d97148ecb54d94cae # 5.0.0
+- uses: hoverkraft-tech/ci-github-nodejs/actions/package/discover@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
   with:
     # Project root containing package.json and package manager configuration.
     # Default: `.`

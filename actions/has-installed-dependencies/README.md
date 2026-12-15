@@ -34,7 +34,7 @@ Action to check if dependencies have been installed according to the package man
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/has-installed-dependencies@3dd979fbf23d337919b7ff1d97148ecb54d94cae # 5.0.0
+- uses: hoverkraft-tech/ci-github-nodejs/actions/has-installed-dependencies@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
   with:
     # The dependencies to check.
     # This input is required.
