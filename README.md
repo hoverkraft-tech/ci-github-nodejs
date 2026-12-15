@@ -18,9 +18,9 @@
 
 ## Overview
 
-Run the [continuous integration workflow](.github/workflows/continuous-integration.md)
-to install dependencies, lint, test and build a Node.js project. Use the
-[release workflow](.github/workflows/release.md) to publish packages.
+This repository provides opinionated GitHub Actions and reusable workflows for
+continuous integration and package publishing in Node.js projects. It supports
+both standalone projects and workspaces with multiple packages.
 
 ## Prerequisites
 
