@@ -30,6 +30,18 @@ Pin external actions and workflows to a reviewed commit SHA.
 Self-hosted runners require version 2.336.0 or newer.
 Commit the lockfile for your package manager and define the project scripts in `package.json`.
 
+<!-- workflows:start -->
+
+## Reusable workflows
+
+| Workflow                                                                        | Description                                                                        |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [Node.js Continuous Integration](.github/workflows/continuous-integration.md)   | Workflow to run Node.js checks, builds and package validation.                     |
+| [Prepare Node.js Package Release](.github/workflows/prepare-package-release.md) | Prepare Node.js package versions and lockfiles before building the release.        |
+| [Node.js Release](.github/workflows/release.md)                                 | Publish validated package tarballs without rebuilding, repacking or running tests. |
+
+<!-- workflows:end -->
+
 <!-- actions:start -->
 
 ## Actions
@@ -64,18 +76,6 @@ Commit the lockfile for your package manager and define the project scripts in `
 | [Verify release inputs](actions/release/verify/README.md)            | Verify the prepared npm package and package tarball artifact source before creating release state.                                                           |
 
 <!-- actions:end -->
-
-<!-- workflows:start -->
-
-## Reusable workflows
-
-| Workflow                                                                        | Description                                                                        |
-| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [Node.js Continuous Integration](.github/workflows/continuous-integration.md)   | Workflow to run Node.js checks, builds and package validation.                     |
-| [Prepare Node.js Package Release](.github/workflows/prepare-package-release.md) | Prepare Node.js package versions and lockfiles before building the release.        |
-| [Node.js Release](.github/workflows/release.md)                                 | Publish validated package tarballs without rebuilding, repacking or running tests. |
-
-<!-- workflows:end -->
 
 See the [documentation index](docs/README.md) for additional guides or the
 [development guide](docs/development/reporting-actions.md) for local checks.
