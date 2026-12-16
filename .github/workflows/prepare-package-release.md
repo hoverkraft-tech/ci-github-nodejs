@@ -3,7 +3,7 @@
 # GitHub Reusable Workflow: Prepare Node.js Package Release
 
 <div align="center">
-  <img src="https://opengraph.githubassets.com/dd439f24a43a659779a2354d45d4908f35e39feb263e8b6bfd6009c9c69daaf5/hoverkraft-tech/ci-github-nodejs" width="60px" align="center" alt="Prepare Node.js Package Release" />
+  <img src="../logo.svg" width="60px" align="center" alt="Prepare Node.js Package Release" />
 </div>
 
 ---
