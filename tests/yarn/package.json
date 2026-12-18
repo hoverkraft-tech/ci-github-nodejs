@@ -11,7 +11,7 @@
     "jest": "^30.5.2",
     "nx": "^24.1.1",
     "prettier": "^3.10.2",
-    "storybook": "^11.0.2"
+    "storybook": "^11.0.4"
   },
   "resolutions": {
     "nx/minimatch": "11.0.10",

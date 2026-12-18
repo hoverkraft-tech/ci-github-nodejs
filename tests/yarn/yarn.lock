@@ -3090,10 +3090,10 @@ stack-utils@^2.0.6:
   dependencies:
     escape-string-regexp "^2.0.0"
 
-storybook@^11.0.2:
-  version "11.0.2"
-  resolved "https://registry.yarnpkg.com/storybook/-/storybook-11.0.2.tgz#657abb083d5679a71f6db77c027a0ef6b5a284c7"
-  integrity sha512-ds97oE8blz9HyWBpSxHe8e3jMMXKCbcOcYyypQ+pPno/jd1+iBaqIk7J9nc/NLtqPNO1XGvgFntBMIh5OJjcCQ==
+storybook@^11.0.4:
+  version "11.0.4"
+  resolved "https://registry.yarnpkg.com/storybook/-/storybook-11.0.4.tgz#5b8f1a6a7d462c1fceb2cd7f21cf1c919084d9d2"
+  integrity sha512-E2AU/jVZId9VIOszh3AuKg7tdygSOfop/UwUUrkGKCNNtpkyPdpjkUciz9m4gjAmDJN0th0VfRr0B6FY7OH27w==
   dependencies:
     "@storybook/global" "^5.0.0"
     "@storybook/icons" "^2.0.2"
