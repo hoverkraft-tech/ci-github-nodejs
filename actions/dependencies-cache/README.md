@@ -46,7 +46,7 @@ Action to setup dependencies cache management.
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/dependencies-cache@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+- uses: hoverkraft-tech/ci-github-nodejs/actions/dependencies-cache@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
   with:
     # List of dependencies for which the cache should be managed.
     # This input is required.

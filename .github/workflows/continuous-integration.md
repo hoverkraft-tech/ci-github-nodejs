@@ -62,7 +62,7 @@ on:
 permissions: {}
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
     permissions:
       actions: read
       contents: read
@@ -490,7 +490,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
     permissions:
       id-token: write
       security-events: write
@@ -556,7 +556,7 @@ jobs:
   # Run CI checks inside the Docker container
   continuous-integration:
     needs: build-image
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
     permissions:
       id-token: write
       security-events: write
@@ -580,7 +580,7 @@ on:
     branches: [main]
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
     permissions:
       id-token: write
       security-events: write
@@ -608,7 +608,7 @@ on:
 
 jobs:
   continuous-integration:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@8f4aec59f27feb40a346096045a35165589ac67f # 5.0.1
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/continuous-integration.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
     permissions:
       id-token: write
       security-events: write
