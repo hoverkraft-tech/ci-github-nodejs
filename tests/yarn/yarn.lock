@@ -2967,10 +2967,10 @@ pkg-dir@^4.2.0:
   dependencies:
     find-up "^4.0.0"
 
-prettier@^3.10.2:
-  version "3.10.2"
-  resolved "https://registry.yarnpkg.com/prettier/-/prettier-3.10.2.tgz#b5cecbafb490b54f749723ca735ee3407a5834c9"
-  integrity sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==
+prettier@^3.10.3:
+  version "3.10.3"
+  resolved "https://registry.yarnpkg.com/prettier/-/prettier-3.10.3.tgz#8f1122175905f7538bb46dd98520d4c256a97431"
+  integrity sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==
 
 pretty-format@30.5.1:
   version "30.5.1"
@@ -3090,10 +3090,10 @@ stack-utils@^2.0.6:
   dependencies:
     escape-string-regexp "^2.0.0"
 
-storybook@^11.0.4:
-  version "11.0.4"
-  resolved "https://registry.yarnpkg.com/storybook/-/storybook-11.0.4.tgz#5b8f1a6a7d462c1fceb2cd7f21cf1c919084d9d2"
-  integrity sha512-E2AU/jVZId9VIOszh3AuKg7tdygSOfop/UwUUrkGKCNNtpkyPdpjkUciz9m4gjAmDJN0th0VfRr0B6FY7OH27w==
+storybook@^11.0.5:
+  version "11.0.5"
+  resolved "https://registry.yarnpkg.com/storybook/-/storybook-11.0.5.tgz#ea26701e3696452a1f94a666702c36212c4bad1d"
+  integrity sha512-Qiz/9POV4OBDEPXPVE7KgRVKThXiqRZPiJ8JNyZgYqoTDb/kaNWB5xfviUUqG3E4UoIXuE+fsAgq5qutDdH0xw==
   dependencies:
     "@storybook/global" "^5.0.0"
     "@storybook/icons" "^2.0.2"
