@@ -45,7 +45,7 @@ jobs:
           coverage: "true"
       - name: Assert - Retrieve reports even after a failed test
         if: steps.test.outputs.report-artifact-id != ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@d851f5469b2817379e43e1f56e4a771ef9f1114e # 7.0.1
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
         with:
           artifact-ids: ${{ steps.test.outputs.report-artifact-id }}
           path: downloaded-reports
