@@ -9,7 +9,7 @@
   "devDependencies": {
     "jest": "^30.5.2",
     "nx": "^24.1.1",
-    "prettier": "^3.10.2",
-    "storybook": "^11.0.4"
+    "prettier": "^3.10.3",
+    "storybook": "^11.0.5"
   }
 }
