@@ -685,9 +685,7 @@ jobs:
         - ${{ fromJSON(needs.prepare.outputs.container-ports || '[]') }}
       volumes:
         - ${{ fromJSON(needs.prepare.outputs.container-volumes || '[]') }}
-      credentials:
-        username: ${{ needs.prepare.outputs.container-username }}
-        password: ${{ secrets.container-password }}
+      credentials: ${{ fromJSON(needs.prepare.outputs.container-username && format('{{"username":{0},"password":{1}}}',toJSON(needs.prepare.outputs.container-username),toJSON(secrets.container-password)) || '{}') }}
     needs:
       - prepare
     permissions:
