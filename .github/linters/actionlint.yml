@@ -1,11 +1,6 @@
 # FIXME: Remove only the code-quality exception when Actionlint supports it.
 # https://github.com/rhysd/actionlint/pull/674
-# FIXME: Temporary ignores to bypass actionlint limitations. See https://github.com/rhysd/actionlint/issues/590.
 paths:
-  .github/workflows/continuous-integration.yml:
-    ignore:
-      - '"ports" section must be sequence node but got scalar node'
-      - '"volumes" section must be sequence node but got scalar node'
   .github/workflows/__main-ci.yml:
     ignore:
       - ^unknown permission scope "code-quality"\.
