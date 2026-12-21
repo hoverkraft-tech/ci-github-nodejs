@@ -657,11 +657,11 @@ jobs:
 
             core.setOutput('languages', options.languages);
             core.setOutput('config-file', options['config-file'] ?? '');
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ steps.code-ql-options.outputs.languages }}
           config-file: ${{ steps.code-ql-options.outputs.config-file }}
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
 
   dependency-review:
     name: 🛡️ Dependency Review
@@ -681,9 +681,13 @@ jobs:
       image: ${{ needs.prepare.outputs.container-image || '' }}
       env: ${{ fromJSON(needs.prepare.outputs.container-env || '{}') }}
       options: ${{ needs.prepare.outputs.container-options || ' ' }}
-      ports: ${{ fromJSON(needs.prepare.outputs.container-ports || '[]') }}
-      volumes: ${{ fromJSON(needs.prepare.outputs.container-volumes || '[]') }}
-      credentials: ${{ fromJSON(needs.prepare.outputs.container-username && format('{{"username":{0},"password":{1}}}',toJSON(needs.prepare.outputs.container-username),toJSON(secrets.container-password)) || '{}') }}
+      ports:
+        - ${{ fromJSON(needs.prepare.outputs.container-ports || '[]') }}
+      volumes:
+        - ${{ fromJSON(needs.prepare.outputs.container-volumes || '[]') }}
+      credentials:
+        username: ${{ needs.prepare.outputs.container-username }}
+        password: ${{ secrets.container-password }}
     needs:
       - prepare
     permissions:

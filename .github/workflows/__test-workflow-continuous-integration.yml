@@ -482,6 +482,8 @@ jobs:
             "CI": "true"
           },
           "options": "--cpus 1",
+          "ports": [3000, 8080],
+          "volumes": ["/opt/ci-input", "/opt/ci-output"],
           "credentials": {
             "username": "${{ github.actor }}"
           }
