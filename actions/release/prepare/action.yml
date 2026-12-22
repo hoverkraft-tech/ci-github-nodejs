@@ -68,7 +68,7 @@ runs:
     - name: Plan release with HoverKraft
       id: plan
       if: steps.inspect.outputs.tag == '' && steps.inspect.outputs.independent != 'true'
-      uses: hoverkraft-tech/ci-github-publish/actions/release/plan@9bdc7cb1abaa42bed6ecd66f48a742a22169a06a # 3.1.6
+      uses: hoverkraft-tech/ci-github-publish/actions/release/plan@6e5e8ea10078a0d4361e09c00b1490029b255c20 # 4.0.0
       with:
         github-token: ${{ inputs.github-token }}
         target-ref: ${{ github.sha }}

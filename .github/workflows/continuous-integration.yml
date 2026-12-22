@@ -275,7 +275,7 @@ jobs:
       test-source-sha: ${{ steps.test-options.outputs.source-sha }}
       test-source-prefix: ${{ steps.test-options.outputs.source-prefix }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         if: inputs.checks
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -627,7 +627,7 @@ jobs:
       security-events: write
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
       - id: code-ql-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -670,7 +670,7 @@ jobs:
       contents: read
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
   lint:
@@ -693,7 +693,7 @@ jobs:
       packages: read
       actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -749,7 +749,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         if: inputs.container == ''
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -804,12 +804,12 @@ jobs:
       max-parallel: ${{ fromJSON(needs.prepare.outputs.test-shards) }}
       matrix: ${{ fromJSON(needs.prepare.outputs.test-matrix) }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
@@ -844,12 +844,12 @@ jobs:
       packages: read
       actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
@@ -895,7 +895,7 @@ jobs:
         with:
           persist-credentials: false
       - id: working-directory
-        uses: hoverkraft-tech/ci-github-common/actions/working-directory@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+        uses: hoverkraft-tech/ci-github-common/actions/working-directory@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
       - id: packages
@@ -1031,7 +1031,7 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           install-dependencies: "false"
       - name: Download workspace tarballs
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@73862de42705ab6c0002356ede16ab29aacde805 # 8.0.0
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
         with:
           artifact-ids: ${{ needs.package-manifests.outputs.artifact-ids }}
           path: ${{ runner.temp }}/workspace-tarballs

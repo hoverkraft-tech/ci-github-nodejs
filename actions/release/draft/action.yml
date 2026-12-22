@@ -34,7 +34,7 @@ runs:
         persist-credentials: false
     - id: configuration
       if: inputs.package-name != ''
-      uses: hoverkraft-tech/ci-github-publish/actions/release/get-configuration@9bdc7cb1abaa42bed6ecd66f48a742a22169a06a # 3.1.6
+      uses: hoverkraft-tech/ci-github-publish/actions/release/get-configuration@6e5e8ea10078a0d4361e09c00b1490029b255c20 # 4.0.0
       with:
         working-directory: ${{ inputs.working-directory }}
     - id: independent-configuration
@@ -83,7 +83,7 @@ runs:
             );
           await io.mkdirP(path.dirname(destination));
           fs.writeFileSync(destination, configuration);
-    - uses: hoverkraft-tech/ci-github-publish/actions/release/create@9bdc7cb1abaa42bed6ecd66f48a742a22169a06a # 3.1.6
+    - uses: hoverkraft-tech/ci-github-publish/actions/release/create@6e5e8ea10078a0d4361e09c00b1490029b255c20 # 4.0.0
       with:
         config-overrides: ${{ inputs.release-config }}
         tag: ${{ inputs.tag }}

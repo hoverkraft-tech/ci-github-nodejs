@@ -44,7 +44,7 @@ runs:
         name: release-pending-assets-${{ steps.assets.outputs.release-id }}-${{ github.run_id }}-${{ github.run_attempt }}
         path: ${{ steps.assets.outputs.pending-directory }}/*.tgz
         if-no-files-found: error
-    - uses: hoverkraft-tech/ci-github-publish/actions/release/update@9bdc7cb1abaa42bed6ecd66f48a742a22169a06a # 3.1.6
+    - uses: hoverkraft-tech/ci-github-publish/actions/release/update@6e5e8ea10078a0d4361e09c00b1490029b255c20 # 4.0.0
       if: steps.assets.outputs.published != 'true'
       with:
         tag: ${{ inputs.tag }}
