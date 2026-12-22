@@ -113,7 +113,7 @@ on:
 permissions: {}
 jobs:
   prepare-package-release:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/prepare-package-release.yml@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/prepare-package-release.yml@397d24655353464c26297c227b83c8bb4348fbbe # 6.0.0
     permissions:
       actions: write
       contents: write

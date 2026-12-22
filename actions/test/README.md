@@ -45,7 +45,7 @@ for publication and the separate completion gate.
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/test@f2b34f0bd47afc4708b4b47b0bf7471663b4f81c # 5.0.2
+- uses: hoverkraft-tech/ci-github-nodejs/actions/test@397d24655353464c26297c227b83c8bb4348fbbe # 6.0.0
   with:
     # Disable project and dependency lifecycle scripts during installation.
     # Set false to allow installation hooks, subject to the package manager's script approval settings.
