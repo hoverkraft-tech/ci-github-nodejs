@@ -10,6 +10,7 @@ jobs:
     name: Package defaults (${{ matrix.fixture.name }})
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     strategy:
       fail-fast: false
@@ -181,11 +182,18 @@ jobs:
             assert.equal(process.env.OUTCOME, process.env.EXPECTED_OUTCOME);
             assert.equal(createHash('sha256').update(fs.readFileSync(process.env.TARBALL)).digest('hex'), process.env.EXPECTED_DIGEST);
             assert.deepEqual(fs.readdirSync(process.env.RUNNER_TEMP).filter(name => name.startsWith('package-test-')), []);
+      - &discard-failed-package
+        name: Assert - Discard the verified failure fixture
+        if: ${{ steps.test.outcome == 'failure' }}
+        uses: hoverkraft-tech/ci-github-common/actions/quality/discard-report-fixtures@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
+        with:
+          artifact-ids: ${{ steps.test.outputs.report-artifact-id }}
 
   consumer:
     name: Installed consumer (${{ matrix.fixture.name }})
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     strategy:
       fail-fast: false
@@ -237,7 +245,7 @@ jobs:
             fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({
               name: 'example-consumer', private: true,
               dependencies: { '@example/consumer-fixture': 'file:../must-not-resolve' },
-              scripts: { ...scripts, build: 'node build.cjs' },
+              scripts: { ...scripts, build: 'node --test --test-reporter=junit --test-reporter-destination="$CI_REPORTS_DIR/junit.xml" build.cjs' },
             }));
             fs.writeFileSync(path.join(project, 'build.cjs'), 'require("node:assert/strict").equal(require("@example/consumer-fixture"), 42);');
             core.setOutput('tarball', tarball);
@@ -266,13 +274,19 @@ jobs:
               npm run build
             fi
             touch "$RUNNER_TEMP/consumer-command-ran"
-      - name: Assert - Outcome, cleanup and unchanged source files
+      - name: Assert - Download the package report
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
+        with:
+          artifact-ids: ${{ steps.test.outputs.report-artifact-id }}
+          path: ${{ runner.temp }}/package-report
+      - name: Assert - Outcome, retained tests, cleanup and unchanged source files
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           OUTCOME: ${{ steps.test.outcome }}
           EXPECTED_OUTCOME: ${{ matrix.fixture.outcome }}
           TARBALL: ${{ steps.fixture.outputs.tarball }}
           EXPECTED_DIGEST: ${{ steps.fixture.outputs.digest }}
+          TEST_PROJECT: ${{ matrix.fixture.project }}
           PROJECT_MANIFEST: ${{ steps.fixture.outputs.project-manifest }}
         with:
           script: |
@@ -281,6 +295,10 @@ jobs:
             const path = require('node:path');
             const { createHash } = require('node:crypto');
             assert.equal(process.env.OUTCOME, process.env.EXPECTED_OUTCOME);
+            const report = require(path.join(process.env.RUNNER_TEMP, 'package-report', 'report.json'));
+            assert.equal(report.outcome, process.env.OUTCOME);
+            assert.deepEqual(report.kinds, ['test']);
+            assert.deepEqual(report.reports.map(item => item.summary.passed), process.env.TEST_PROJECT ? [1] : []);
             assert.equal(fs.existsSync(path.join(process.env.RUNNER_TEMP, 'consumer-command-ran')), process.env.OUTCOME === 'success');
             assert.equal(createHash('sha256').update(fs.readFileSync(process.env.TARBALL)).digest('hex'), process.env.EXPECTED_DIGEST);
             assert.deepEqual(fs.readdirSync(process.env.RUNNER_TEMP).filter(name => name.startsWith('package-test-')), []);
@@ -289,11 +307,13 @@ jobs:
             assert.equal(fs.readFileSync(path.join(project, 'node_modules', 'must-not-copy', 'sentinel'), 'utf8'), 'preserve');
             assert.equal(fs.readFileSync(path.join(project, '.git', 'sentinel'), 'utf8'), 'preserve');
             assert.equal(fs.existsSync(path.join(project, 'package-lock.json')), false);
+      - *discard-failed-package
 
   workspace-dependencies:
     name: Workspace consumer (${{ matrix.scenario }})
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     strategy:
       fail-fast: false
@@ -348,7 +368,7 @@ jobs:
             core.setOutput('dependencies', dependencies);
             core.setOutput('core', coreTarball);
             core.setOutput('digests', Object.fromEntries([target, ...dependencies].map(file => [file, createHash('sha256').update(fs.readFileSync(file)).digest('hex')])));
-      - id: consumer
+      - id: test
         name: Act - Install only declared workspace dependencies without registry access
         continue-on-error: true
         uses: $/actions/package/test
@@ -369,7 +389,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SCENARIO: ${{ matrix.scenario }}
-          OUTCOME: ${{ steps.consumer.outcome }}
+          OUTCOME: ${{ steps.test.outcome }}
           DIGESTS: ${{ steps.fixture.outputs.digests }}
           DEPENDENCY_TARBALL: ${{ steps.fixture.outputs.core }}
         with:
@@ -384,3 +404,4 @@ jobs:
               if (process.env.SCENARIO === 'modified dependency' && file === process.env.DEPENDENCY_TARBALL) assert.notEqual(digest, expected);
               else assert.equal(digest, expected);
             }
+      - *discard-failed-package

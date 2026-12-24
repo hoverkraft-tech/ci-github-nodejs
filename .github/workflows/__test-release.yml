@@ -156,6 +156,10 @@ jobs:
           test -f "$RUNNER_TEMP/release-smoke-ran"
           test "$COMMAND_OUTCOME" = failure
           test "$TARBALL_OUTCOME" = failure
+      - name: Assert - Discard the two verified failure fixtures
+        uses: hoverkraft-tech/ci-github-common/actions/quality/discard-report-fixtures@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
+        with:
+          artifact-ids: ${{ steps.failing-command.outputs.report-artifact-id }},${{ steps.modified-tarball.outputs.report-artifact-id }}
 
   prepared-workspaces:
     name: Test prepared workspace packaging (${{ matrix.manager }})

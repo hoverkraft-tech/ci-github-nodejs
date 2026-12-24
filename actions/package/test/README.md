@@ -25,6 +25,8 @@
 ## Overview
 
 Validate packaged entry points and run optional tests in an isolated consumer with the tarball installed, preserving the original package bytes.
+The CI report records the check outcome even if commands only return an exit code.
+Commands can write supported test results to CI_REPORTS_DIR for test counts.
 
 <!-- overview:end -->
 <!-- inputs:start -->
@@ -43,6 +45,13 @@ Validate packaged entry points and run optional tests in an isolated consumer wi
 <!-- secrets:start -->
 <!-- secrets:end -->
 <!-- outputs:start -->
+
+## Outputs
+
+| **Output**               | **Description**                               |
+| ------------------------ | --------------------------------------------- |
+| **`report-artifact-id`** | CI report artifact ID for the package checks. |
+
 <!-- outputs:end -->
 <!-- contributing:start -->
 
