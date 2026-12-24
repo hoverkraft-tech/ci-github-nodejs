@@ -283,7 +283,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.act-without-container.outputs.build-artifact-id }}
           path: "/"
@@ -458,7 +458,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.act-with-container.outputs.build-artifact-id }}
           path: ${{ runner.temp }}
@@ -509,7 +509,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.act-with-container-advanced.outputs.build-artifact-id }}
           path: ${{ runner.temp }}

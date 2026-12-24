@@ -1,5 +1,8 @@
 name: Test package
-description: Validate packaged entry points and run optional tests in an isolated consumer with the tarball installed, preserving the original package bytes.
+description: |
+  Validate packaged entry points and run optional tests in an isolated consumer with the tarball installed, preserving the original package bytes.
+  The CI report records the check outcome even if commands only return an exit code.
+  Commands can write supported test results to CI_REPORTS_DIR for test counts.
 author: hoverkraft
 branding:
   icon: check-circle
@@ -20,6 +23,10 @@ inputs:
   dependency-tarballs:
     description: Optional JSON array of absolute paths to sibling workspace tarballs. Installs only declared runtime, optional and peer dependencies, including transitive siblings, alongside the tested tarball. npm still validates dependency version ranges. Tarball bytes are preserved.
     default: "[]"
+outputs:
+  report-artifact-id:
+    description: CI report artifact ID for the package checks.
+    value: ${{ steps.reports.outputs.artifact-id }}
 runs:
   using: composite
   steps:
@@ -35,8 +42,12 @@ runs:
         script: |
           const fs = require('node:fs');
           const path = require('node:path');
-          const { createHash } = require('node:crypto');
           const { createRequire } = require('node:module');
+          const { createHash } = require('node:crypto');
+          const reports = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'package-reports-'));
+          core.setOutput('report-directory', reports);
+          const project = path.resolve(process.env.GITHUB_WORKSPACE, process.env.WORKING_DIRECTORY);
+          core.setOutput('project', path.relative(process.env.GITHUB_WORKSPACE, project) || '.');
           const commands = process.env.PACKAGE_TEST_COMMANDS.trim();
           const testProject = process.env.PACKAGE_TEST_PROJECT.trim();
           if (testProject && !commands) throw new Error('test-project requires commands.');
@@ -59,6 +70,7 @@ runs:
             if (typeof name !== 'string' || !name.trim() || typeof version !== 'string' || !version.trim()) {
               throw new Error('Package tarball must declare its name and version.');
             }
+            core.setOutput('package', name);
             const packageRequire = createRequire(manifestPath);
             let packagedFiles;
             const checkEntry = async (entry, field, pattern = false) => {
@@ -107,7 +119,7 @@ runs:
               const consumer = path.join(directory, 'consumer');
               await io.mkdirP(consumer);
               if (testProject) {
-                const root = fs.realpathSync(path.resolve(process.env.GITHUB_WORKSPACE, process.env.WORKING_DIRECTORY));
+                const root = fs.realpathSync(project);
                 const source = fs.realpathSync(path.resolve(root, testProject));
                 if (source !== root && !source.startsWith(`${root}${path.sep}`)) throw new Error('test-project must be inside working-directory.');
                 if (!fs.statSync(path.join(source, 'package.json'), { throwIfNoEntry: false })?.isFile()) throw new Error('test-project must contain package.json.');
@@ -150,7 +162,7 @@ runs:
               await exec.exec('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', commands], {
                 cwd: consumer,
                 env: {
-                  ...process.env, PATH: `${path.join(consumer, 'node_modules', '.bin')}${path.delimiter}${process.env.PATH || ''}`,
+                  ...process.env, CI_REPORTS_DIR: reports, PATH: `${path.join(consumer, 'node_modules', '.bin')}${path.delimiter}${process.env.PATH || ''}`,
                   PACKAGE_INSTALL_PATH: installed, PACKAGE_TARBALL_PATH: tarball, PACKAGE_NAME: name, PACKAGE_VERSION: version,
                 },
               });
@@ -159,3 +171,24 @@ runs:
           } finally {
             await io.rmRF(directory);
           }
+
+    - name: Retain npm package checks
+      id: reports
+      if: ${{ !cancelled() && steps.test.outputs.report-directory != '' }}
+      uses: hoverkraft-tech/ci-github-common/actions/quality/prepare-ci-reports@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
+      with:
+        directory: ${{ steps.test.outputs.report-directory }}
+        outcome: ${{ steps.test.outcome }}
+        definition: |
+          {
+            "name": "npm package",
+            "project": ${{ toJSON(steps.test.outputs.project || '.') }},
+            "variant": {"package": ${{ toJSON(steps.test.outputs.package) }}},
+            "reports": [{"kind": "test", "optional": true}]
+          }
+    - name: Clean package reports
+      if: ${{ always() && steps.test.outputs.report-directory != '' }}
+      shell: bash
+      env:
+        REPORT_DIRECTORY: ${{ steps.test.outputs.report-directory }}
+      run: rm -rf -- "$REPORT_DIRECTORY"

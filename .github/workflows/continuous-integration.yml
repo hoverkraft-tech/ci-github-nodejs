@@ -6,7 +6,7 @@
 # upload validated artifacts; the caller publishes them once with Common's
 # `publish-ci-reports.yml` after all checks. Configure publication destinations,
 # write permissions and provider credentials only on that outer call.
-# Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/8.0.0/.github/workflows/publish-ci-reports.md#consumer-workflow)
+# Follow the [common reporting guide](https://github.com/hoverkraft-tech/ci-github-common/blob/8.1.1/.github/workflows/publish-ci-reports.md#consumer-workflow)
 # for the caller workflow, permissions and separate completion gate.
 #
 
@@ -74,6 +74,7 @@ on:
           All workspace tarballs are created before consumer tests. Declared workspace dependencies are installed
           from these local tarballs, so unpublished versions can be validated together.
           The consumer is cleaned up on success or failure. Commands must not modify tarballs.
+          Each package reports its outcome. Commands can write test results to CI_REPORTS_DIR for counts.
           Requires non-container CI with the default Ubuntu artifact layout.
           Unknown options and invalid field types are rejected before build or packaging.
 
@@ -275,7 +276,7 @@ jobs:
       test-source-sha: ${{ steps.test-options.outputs.source-sha }}
       test-source-prefix: ${{ steps.test-options.outputs.source-prefix }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         if: inputs.checks
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -627,7 +628,7 @@ jobs:
       security-events: write
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
       - id: code-ql-options
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -670,7 +671,7 @@ jobs:
       contents: read
     runs-on: *ci-runner
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
   lint:
@@ -693,7 +694,7 @@ jobs:
       packages: read
       actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -749,7 +750,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         if: inputs.container == ''
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -804,12 +805,12 @@ jobs:
       max-parallel: ${{ fromJSON(needs.prepare.outputs.test-shards) }}
       matrix: ${{ fromJSON(needs.prepare.outputs.test-matrix) }}
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
@@ -844,12 +845,12 @@ jobs:
       packages: read
       actions: read
     steps:
-      - uses: hoverkraft-tech/ci-github-common/actions/checkout@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+      - uses: hoverkraft-tech/ci-github-common/actions/checkout@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - if: needs.build.outputs.artifact-id && inputs.container == ''
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: "/"
@@ -895,7 +896,7 @@ jobs:
         with:
           persist-credentials: false
       - id: working-directory
-        uses: hoverkraft-tech/ci-github-common/actions/working-directory@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+        uses: hoverkraft-tech/ci-github-common/actions/working-directory@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           working-directory: ${{ needs.prepare.outputs.working-directory }}
       - id: packages
@@ -1031,7 +1032,7 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           install-dependencies: "false"
       - name: Download workspace tarballs
-        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@fd66ce494a3ce4df1a2e57ba2b9683ae832a00a8 # 8.0.1
+        uses: hoverkraft-tech/ci-github-common/actions/download-artifact@e0ea80d168caa4f3dc587cc957e0e4bd086ee33e # 8.1.1
         with:
           artifact-ids: ${{ needs.package-manifests.outputs.artifact-ids }}
           path: ${{ runner.temp }}/workspace-tarballs
