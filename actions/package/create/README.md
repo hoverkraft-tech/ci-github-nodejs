@@ -38,7 +38,7 @@ Packaging never installs dependencies, changes versions or runs lifecycle script
 ## Usage
 
 ```yaml
-- uses: hoverkraft-tech/ci-github-nodejs/actions/package/create@397d24655353464c26297c227b83c8bb4348fbbe # 6.0.0
+- uses: hoverkraft-tech/ci-github-nodejs/actions/package/create@89f4b44f12cf8944bdae30cd9c33e9717eaa65b4 # 6.1.0
   with:
     # Prepared project directory containing the package manager configuration.
     # Can be absolute or relative to the repository root.
@@ -114,7 +114,7 @@ jobs:
       package-tarball-artifact-id: ${{ steps.package.outputs.package-tarball-artifact-id }}
     steps:
       - id: package
-        uses: hoverkraft-tech/ci-github-nodejs/actions/package/create@397d24655353464c26297c227b83c8bb4348fbbe # 6.0.0
+        uses: hoverkraft-tech/ci-github-nodejs/actions/package/create@89f4b44f12cf8944bdae30cd9c33e9717eaa65b4 # 6.1.0
 
   consume:
     needs: package

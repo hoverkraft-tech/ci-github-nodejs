@@ -703,7 +703,7 @@ on:
 permissions: {}
 jobs:
   release:
-    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/release.yml@397d24655353464c26297c227b83c8bb4348fbbe # 6.0.0
+    uses: hoverkraft-tech/ci-github-nodejs/.github/workflows/release.yml@89f4b44f12cf8944bdae30cd9c33e9717eaa65b4 # 6.1.0
     permissions:
       actions: read
       contents: write
