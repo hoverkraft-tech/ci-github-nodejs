@@ -128,7 +128,7 @@ This project is licensed under the MIT License.
 
 SPDX-License-Identifier: MIT
 
-Copyright © 2026 hoverkraft
+Copyright © 2027 hoverkraft
 
 For more details, see the [license](http://choosealicense.com/licenses/mit/).
 
